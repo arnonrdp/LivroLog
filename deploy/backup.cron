@@ -1,6 +1,6 @@
-# Daily dump of the LivroLog DB, 14 days kept. Old dumps are only pruned after today's succeeded.
+# Daily dump of the LivroLog DB, newest 3 kept. Older ones are only pruned after today's succeeded.
 #   install -m 644 deploy/backup.cron /etc/cron.d/livrolog-backup
 # Restore: gunzip -c <file> | docker exec -i livrolog-db sh -c 'mariadb -u livrolog -p"$MARIADB_PASSWORD" livrolog'
 # ponytail: same disk as the DB; copy off the VPS (e.g. R2, like Voomi) if the disk itself is the worry.
 SHELL=/bin/bash
-30 3 * * * root umask 077; set -o pipefail; d=/var/backups/livrolog; f=$d/livrolog-$(date +\%F).sql.gz; mkdir -p $d && docker exec livrolog-db sh -c 'exec mariadb-dump -u livrolog -p"$MARIADB_PASSWORD" --single-transaction livrolog' | gzip > $f && find $d -name '*.sql.gz' -mtime +14 -delete || { rm -f $f; logger -t livrolog-backup "dump failed"; }
+30 3 * * * root umask 077; set -o pipefail; d=/var/backups/livrolog; f=$d/livrolog-$(date +\%F).sql.gz; mkdir -p $d && docker exec livrolog-db sh -c 'exec mariadb-dump -u livrolog -p"$MARIADB_PASSWORD" --single-transaction livrolog' | gzip > $f && ls -1 $d/livrolog-*.sql.gz | head -n -3 | xargs -r rm -f || { rm -f $f; logger -t livrolog-backup "dump failed"; }

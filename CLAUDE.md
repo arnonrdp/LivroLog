@@ -391,4 +391,4 @@ The VPS also runs other production projects (Fisc Hub, Voomi, AgendarZap, Koderf
 - **nginx**: the host nginx serves the Vue build and sends PHP to the container. `deploy/nginx.conf` (installed by hand, not by CI) does the SPA fallback and hands crawlers/sitemaps to Laravel
 - **TLS**: certbot webroot (`/var/www/certbot`), cert name `livrolog.com`. Never `certbot --nginx`: the Koderfy catch-all vhost would get the cert
 - **No Redis**: queue, cache and sessions use the database/filesystem
-- **Backups**: `deploy/backup.cron` dumps the DB daily to `/var/backups/livrolog` (14 days)
+- **Backups**: `deploy/backup.cron` dumps the DB daily to `/var/backups/livrolog`, keeping the newest 3
