@@ -109,6 +109,8 @@ jobs:
           AMAZON_CREATORS_APPLICATION_ID=livrolog01-20.livrolog
           AMAZON_API_PROVIDER=creators
           EOF
+          # A secret with stray text makes the server's .env unparsable and takes the API down; fail here instead
+          php -r 'require "api/vendor/autoload.php"; Dotenv\Dotenv::createImmutable("api")->load();'
 
       - name: Configure SSH
         run: |
