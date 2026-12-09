@@ -1,11 +1,10 @@
 name: Deploy
 
-# Production runs on Hostinger shared hosting (Business plan), deployed over SSH + rsync.
-# Server layout (paths relative to the SSH user's home):
-#   domains/livrolog.com/api/          Laravel app, outside any docroot
-#   domains/livrolog.com/public_html/  Vue build, docroot of livrolog.com
-#   domains/livrolog.com/public_html/api -> ../api/public  (symlink, docroot of api.livrolog.com)
-# The scheduler (which also drains the queue) runs from an hPanel cron job, see CLAUDE.md.
+# Production runs on the Hostinger VPS (shared with other projects), deployed over SSH + rsync:
+#   /var/www/livrolog/api/          Laravel app, run by PHP-FPM in the livrolog-app container
+#   /var/www/livrolog/public_html/  Vue build, served by the host nginx (deploy/nginx.conf)
+#   /var/www/livrolog/deploy/       deploy/ of this repo: MariaDB, PHP-FPM and the scheduler
+#   /var/www/livrolog/db/           MariaDB data
 
 on:
   push:
@@ -14,6 +13,7 @@ on:
     paths:
       - '.github/workflows/deploy.yml'
       - 'api/**'
+      - 'deploy/**'
       - 'webapp/**'
   workflow_dispatch:
 
@@ -34,12 +34,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: Production
     env:
-      SSH_TARGET: u388701681@212.85.6.5
-      SSH_PORT: '65002'
-      APP_DIR: domains/livrolog.com/api
-      WEB_DIR: domains/livrolog.com/public_html
-      # The CLI default `php` on Hostinger is 8.2
-      PHP: /opt/alt/php84/usr/bin/php
+      SSH_TARGET: root@72.61.130.110
+      APP_DIR: /var/www/livrolog/api
+      WEB_DIR: /var/www/livrolog/public_html
+      DEPLOY_DIR: /var/www/livrolog/deploy
 
     steps:
       - uses: actions/checkout@v5
@@ -71,9 +69,10 @@ jobs:
           yarn install --frozen-lockfile
           yarn build-only
 
-      # Shared hosting has no Redis: queue, cache and sessions use the database/filesystem
+      # No Redis: queue, cache and sessions use the database/filesystem
       - name: Write production .env
         run: |
+          umask 077
           cat > api/.env <<'EOF'
           APP_NAME=LivroLog
           APP_ENV=production
@@ -84,10 +83,10 @@ jobs:
           LOG_CHANNEL=stack
           LOG_LEVEL=error
           DB_CONNECTION=mysql
-          DB_HOST=localhost
+          DB_HOST=db
           DB_PORT=3306
-          DB_DATABASE=u388701681_livrolog
-          DB_USERNAME=u388701681_livrolog
+          DB_DATABASE=livrolog
+          DB_USERNAME=livrolog
           DB_PASSWORD='${{ secrets.DB_PASSWORD }}'
           QUEUE_CONNECTION=database
           CACHE_STORE=database
@@ -113,33 +112,36 @@ jobs:
       - name: Configure SSH
         run: |
           install -m 700 -d ~/.ssh
-          echo "${{ secrets.HOSTINGER_SSH_KEY }}" > ~/.ssh/id_ed25519
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          # Pinned host key, fingerprint SHA256:pKgn9kKtAG90dfTmlX5zVwR73qO8qlwOp9gbCkT2FTQ (hPanel > Acesso SSH)
-          echo "[212.85.6.5]:65002 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGVsuvi5KWWZY42cz0L5MMa0ny5njVNeDCSkYTcJyxuM" > ~/.ssh/known_hosts
+          # Pinned host key, fingerprint SHA256:tmqOLafs6q/547F0sI8IuEJ5sOi9bD5+BCTZGa0/1Zs
+          echo "72.61.130.110 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEY+0iutIj7Puw2qib5Cp+RMCtbBE2vaGnlKYAko2Y5+" > ~/.ssh/known_hosts
 
-      # storage/ lives only on the server (logs, OG image cache); excluding it also protects it from --delete
+      # storage/ lives only on the server (logs, OG image cache); excluding it also protects it from --delete.
+      # Code is owned by root; PHP runs as www-data and only writes storage/ and bootstrap/cache.
       - name: Upload
         run: |
-          rsync -az --delete -e "ssh -p $SSH_PORT" \
-            --exclude='/storage/' --exclude='/tests/' --exclude='/docker/' \
-            api/ "$SSH_TARGET:$APP_DIR/"
-          rsync -az --delete -e "ssh -p $SSH_PORT" \
-            --exclude='/api' --exclude='/.well-known/' \
-            webapp/dist/ "$SSH_TARGET:$WEB_DIR/"
+          RSYNC="rsync -az --delete --no-owner --no-group"
+          $RSYNC --exclude='/storage/' --exclude='/tests/' --exclude='/docker/' api/ "$SSH_TARGET:$APP_DIR/"
+          $RSYNC webapp/dist/ "$SSH_TARGET:$WEB_DIR/"
+          $RSYNC deploy/ "$SSH_TARGET:$DEPLOY_DIR/"
 
       - name: Migrate and cache
         run: |
-          ssh -p "$SSH_PORT" "$SSH_TARGET" "set -e
+          ssh "$SSH_TARGET" "set -e
             cd $APP_DIR
             mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
-            $PHP artisan migrate --force
-            $PHP artisan config:cache
-            $PHP artisan route:cache"
+            chown -R www-data:www-data storage bootstrap/cache
+            chgrp www-data .env && chmod 640 .env
+            cd $DEPLOY_DIR
+            docker compose --env-file $APP_DIR/.env up -d --build --wait --remove-orphans
+            docker exec -u www-data livrolog-app php artisan migrate --force
+            docker exec -u www-data livrolog-app php artisan config:cache
+            docker exec -u www-data livrolog-app php artisan route:cache"
 
       - name: Smoke test
         run: |
           curl -fsS -o /dev/null --retry 5 --retry-delay 5 --retry-all-errors https://api.livrolog.com/healthz
           curl -fsS -o /dev/null --retry 5 --retry-delay 5 --retry-all-errors https://livrolog.com/
-          # Crawler routing (.htaccess -> Laravel): only the server render carries noindex, the SPA shell says index
+          # Crawler routing (nginx -> Laravel): only the server render carries noindex, the SPA shell says index
           curl -fsS -A 'facebookexternalhit/1.1' https://livrolog.com/ | grep -q 'noindex, follow'

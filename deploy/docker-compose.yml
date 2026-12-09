@@ -1,0 +1,44 @@
+# LivroLog on the Hostinger VPS, rsynced to /var/www/livrolog/deploy by deploy.yml.
+# The DB password comes from the Laravel .env, so pass it on every command:
+#   cd /var/www/livrolog/deploy && docker compose --env-file ../api/.env up -d --build --wait
+name: livrolog
+
+x-php: &php
+  build: .
+  image: livrolog-php
+  restart: unless-stopped
+  depends_on: [db]
+  working_dir: /var/www/livrolog/api
+  # Same path as on the host, so the SCRIPT_FILENAME nginx sends is valid in here
+  volumes:
+    - /var/www/livrolog/api:/var/www/livrolog/api
+
+services:
+  db:
+    image: mariadb:11.8
+    container_name: livrolog-db
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: livrolog
+      MARIADB_USER: livrolog
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: '1'
+    volumes:
+      - /var/www/livrolog/db:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 10s
+      retries: 30
+
+  app:
+    <<: *php
+    container_name: livrolog-app
+    ports:
+      - 127.0.0.1:18081:9000
+
+  # schedule:run every minute; the schedule also drains the queue (bootstrap/app.php)
+  scheduler:
+    <<: *php
+    container_name: livrolog-scheduler
+    user: www-data
+    command: php artisan schedule:work

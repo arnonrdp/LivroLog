@@ -376,14 +376,19 @@ Always prefer the pattern that uses "method name" + "summarized endpoint" as the
 
 ## Production Deployment
 
-`main` is the only branch. Every push to `main` touching `api/`, `webapp/` or the workflow runs `.github/workflows/deploy.yml`: required checks, then build in CI and rsync over SSH to Hostinger shared hosting (Business plan). There is no staging/dev environment.
+`main` is the only branch. Every push to `main` touching `api/`, `deploy/`, `webapp/` or the workflow runs `.github/workflows/deploy.yml`: required checks, then build in CI and rsync over SSH to the Hostinger VPS (KVM 2, `srv1067307.hstgr.cloud`). There is no staging/dev environment.
 
-- **SSH**: `ssh -p 65002 u388701681@212.85.6.5` (key in the `HOSTINGER_SSH_KEY` secret of the Production environment)
-- **PHP CLI**: `/opt/alt/php84/usr/bin/php` (plain `php` on the server is 8.2)
-- **Layout** (under `~/domains/livrolog.com/`):
-  - `api/`: Laravel app, outside any docroot. `api/.env` is written by the workflow from GitHub secrets on every deploy, so edit the workflow and secrets, never the server copy
-  - `public_html/`: Vue build, docroot of livrolog.com. `webapp/public/.htaccess` does the SPA fallback and hands crawlers/sitemaps to Laravel
-  - `public_html/api -> ../api/public`: symlink, docroot of api.livrolog.com (kept by rsync `--exclude`)
+The VPS also runs other production projects (Fisc Hub, Voomi, AgendarZap, Koderfy, Impulse, WhatsApp/Evolution, AI Attendent). Never restart nginx (`nginx -t && systemctl reload nginx`), never kill a process to free a port, and record ports in `/root/PORTAS-EM-USO.md`.
+
+- **SSH**: `ssh root@72.61.130.110` (CI uses its own key, `VPS_SSH_KEY` secret of the Production environment)
+- **Layout** (under `/var/www/livrolog/`):
+  - `api/`: Laravel app. `api/.env` is written by the workflow from GitHub secrets on every deploy, so edit the workflow and secrets, never the server copy
+  - `public_html/`: Vue build
+  - `deploy/`: copy of the repo's `deploy/` (compose, Dockerfile, nginx vhost, backup cron)
+  - `db/`: MariaDB data
+- **Containers** (`deploy/docker-compose.yml`): `livrolog-db` (MariaDB 11.8), `livrolog-app` (PHP-FPM on 127.0.0.1:18081) and `livrolog-scheduler` (`schedule:work`; the schedule also drains the queue, see `bootstrap/app.php`, so there is no separate worker). Compose needs the DB password: `cd /var/www/livrolog/deploy && docker compose --env-file ../api/.env ps`
+- **Artisan**: `docker exec -u www-data livrolog-app php artisan ...` (as www-data, or root-owned log files break the app)
+- **nginx**: the host nginx serves the Vue build and sends PHP to the container. `deploy/nginx.conf` (installed by hand, not by CI) does the SPA fallback and hands crawlers/sitemaps to Laravel
+- **TLS**: certbot webroot (`/var/www/certbot`), cert name `livrolog.com`. Never `certbot --nginx`: the Koderfy catch-all vhost would get the cert
 - **No Redis**: queue, cache and sessions use the database/filesystem
-- **Scheduler**: hPanel cron job every minute running `/opt/alt/php84/usr/bin/php ~/domains/livrolog.com/api/artisan schedule:run`. The scheduler also drains the queue (`bootstrap/app.php`), so there is no long-running worker
-- **Backups**: Hostinger's daily backups
+- **Backups**: `deploy/backup.cron` dumps the DB daily to `/var/backups/livrolog` (14 days)
