@@ -41,6 +41,11 @@ class AppServiceProvider extends ServiceProvider
         // Disable data wrapping for all JSON resources
         JsonResource::withoutWrapping();
 
+        // Broadcast channels load here, not in withRouting's `then`: that callback is skipped once
+        // routes are cached (production), which left /broadcasting/auth answering 403 to everyone.
+        // The auth route itself is a custom one in routes/api.php (auth:sanctum).
+        require base_path('routes/channels.php');
+
         // L5-Swagger 10+ defaults to an attributes-only analyser, which silently drops this API's
         // @OA\ docblocks. Injected only when the generator is resolved: setting it eagerly (here or
         // in config/l5-swagger.php) leaves an object in the config repository and breaks `config:cache`.
