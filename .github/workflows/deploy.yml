@@ -72,7 +72,6 @@ jobs:
       # No Redis: queue, cache and sessions use the database/filesystem
       - name: Write production .env
         run: |
-          umask 077
           cat > api/.env <<'EOF'
           APP_NAME=LivroLog
           APP_ENV=production
@@ -119,10 +118,13 @@ jobs:
 
       # storage/ lives only on the server (logs, OG image cache); excluding it also protects it from --delete.
       # Code is owned by root; PHP runs as www-data and only writes storage/ and bootstrap/cache.
+      # .env goes first, already private and readable by www-data: the rsync below deletes the config
+      # cache, and a .env PHP cannot read in that window sends Laravel to its sqlite default.
       - name: Upload
         run: |
+          rsync -zpt --chown=root:www-data --chmod=F640 api/.env "$SSH_TARGET:$APP_DIR/.env"
           RSYNC="rsync -az --delete --no-owner --no-group"
-          $RSYNC --exclude='/storage/' --exclude='/tests/' --exclude='/docker/' api/ "$SSH_TARGET:$APP_DIR/"
+          $RSYNC --exclude='/.env' --exclude='/storage/' --exclude='/tests/' --exclude='/docker/' api/ "$SSH_TARGET:$APP_DIR/"
           $RSYNC webapp/dist/ "$SSH_TARGET:$WEB_DIR/"
           $RSYNC deploy/ "$SSH_TARGET:$DEPLOY_DIR/"
 
@@ -132,7 +134,6 @@ jobs:
             cd $APP_DIR
             mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
             chown -R www-data:www-data storage bootstrap/cache
-            chgrp www-data .env && chmod 640 .env
             cd $DEPLOY_DIR
             docker compose --env-file $APP_DIR/.env up -d --build --wait --remove-orphans
             docker exec -u www-data livrolog-app php artisan migrate --force
