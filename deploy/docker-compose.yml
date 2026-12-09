@@ -42,3 +42,12 @@ services:
     container_name: livrolog-scheduler
     user: www-data
     command: php artisan schedule:work
+
+  # WebSockets for the notification bell; nginx proxies wss://api.livrolog.com/app/ here
+  reverb:
+    <<: *php
+    container_name: livrolog-reverb
+    user: www-data
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    ports:
+      - 127.0.0.1:18083:8080

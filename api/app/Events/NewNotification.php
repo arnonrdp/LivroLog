@@ -6,11 +6,12 @@ use App\Models\Notification;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-class NewNotification implements ShouldBroadcast
+// Now, not queued: the queue only drains once a minute (bootstrap/app.php)
+class NewNotification implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
@@ -25,6 +26,18 @@ class NewNotification implements ShouldBroadcast
     public function __construct(Notification $notification)
     {
         $this->notification = $notification->load('actor:id,display_name,username,avatar');
+    }
+
+    /**
+     * Push to the recipient's open tabs. A Reverb outage must not fail the like/follow that caused it,
+     * and the bell still loads it from the API.
+     */
+    public static function send(Notification $notification): void
+    {
+        // A statement, not a returned value: PendingBroadcast dispatches when destroyed, which must happen inside rescue()
+        rescue(function () use ($notification) {
+            broadcast(new static($notification))->toOthers();
+        });
     }
 
     /**

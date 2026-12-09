@@ -66,7 +66,7 @@ class ActivityInteractionService
 
         // Broadcast notification via WebSocket
         if ($notification) {
-            broadcast(new NewNotification($notification))->toOthers();
+            NewNotification::send($notification);
         }
 
         return [
@@ -156,7 +156,7 @@ class ActivityInteractionService
 
         // Broadcast notification via WebSocket
         if ($notification) {
-            broadcast(new NewNotification($notification))->toOthers();
+            NewNotification::send($notification);
         }
 
         return [

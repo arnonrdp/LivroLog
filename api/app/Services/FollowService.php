@@ -88,7 +88,7 @@ class FollowService
 
         // Broadcast notification via WebSocket
         if ($notification) {
-            broadcast(new NewNotification($notification))->toOthers();
+            NewNotification::send($notification);
         }
 
         $message = $isPrivate ?
@@ -259,7 +259,7 @@ class FollowService
 
         // Broadcast notification via WebSocket
         if ($notification) {
-            broadcast(new NewNotification($notification))->toOthers();
+            NewNotification::send($notification);
         }
 
         return [

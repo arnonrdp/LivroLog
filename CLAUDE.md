@@ -386,7 +386,7 @@ The VPS also runs other production projects (Fisc Hub, Voomi, AgendarZap, Koderf
   - `public_html/`: Vue build
   - `deploy/`: copy of the repo's `deploy/` (compose, Dockerfile, nginx vhost, backup cron)
   - `db/`: MariaDB data
-- **Containers** (`deploy/docker-compose.yml`): `livrolog-db` (MariaDB 11.8), `livrolog-app` (PHP-FPM on 127.0.0.1:18081) and `livrolog-scheduler` (`schedule:work`; the schedule also drains the queue, see `bootstrap/app.php`, so there is no separate worker). Compose needs the DB password: `cd /var/www/livrolog/deploy && docker compose --env-file ../api/.env ps`
+- **Containers** (`deploy/docker-compose.yml`): `livrolog-db` (MariaDB 11.8), `livrolog-app` (PHP-FPM on 127.0.0.1:18081), `livrolog-scheduler` (`schedule:work`; the schedule also drains the queue, see `bootstrap/app.php`, so there is no separate worker) and `livrolog-reverb` (WebSockets for the notification bell on 127.0.0.1:18083, proxied from `wss://api.livrolog.com/app/`; the deploy runs `reverb:restart`). Compose needs the DB password: `cd /var/www/livrolog/deploy && docker compose --env-file ../api/.env ps`
 - **Artisan**: `docker exec -u www-data livrolog-app php artisan ...` (as www-data, or root-owned log files break the app)
 - **nginx**: the host nginx serves the Vue build and sends PHP to the container. `deploy/nginx.conf` (installed by hand, not by CI) does the SPA fallback and hands crawlers/sitemaps to Laravel
 - **TLS**: certbot webroot (`/var/www/certbot`), cert name `livrolog.com`. Never `certbot --nginx`: the Koderfy catch-all vhost would get the cert

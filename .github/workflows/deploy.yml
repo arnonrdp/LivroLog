@@ -38,6 +38,8 @@ jobs:
       APP_DIR: /var/www/livrolog/api
       WEB_DIR: /var/www/livrolog/public_html
       DEPLOY_DIR: /var/www/livrolog/deploy
+      # Public: it ships in the JS bundle. Only REVERB_APP_SECRET signs private channels
+      REVERB_APP_KEY: 5ab8ae955788171059be87419a100c2d
 
     steps:
       - uses: actions/checkout@v5
@@ -65,6 +67,10 @@ jobs:
           VITE_FRONTEND_URL: https://livrolog.com
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           VITE_APP_NAME: LivroLog
+          VITE_REVERB_APP_KEY: ${{ env.REVERB_APP_KEY }}
+          VITE_REVERB_HOST: api.livrolog.com
+          VITE_REVERB_PORT: 443
+          VITE_REVERB_SCHEME: https
         run: |
           yarn install --frozen-lockfile
           yarn build-only
@@ -89,6 +95,13 @@ jobs:
           DB_PASSWORD='${{ secrets.DB_PASSWORD }}'
           QUEUE_CONNECTION=database
           CACHE_STORE=database
+          BROADCAST_CONNECTION=reverb
+          REVERB_APP_ID=livrolog
+          REVERB_APP_KEY=${{ env.REVERB_APP_KEY }}
+          REVERB_APP_SECRET=${{ secrets.REVERB_APP_SECRET }}
+          REVERB_HOST=reverb
+          REVERB_PORT=8080
+          REVERB_SCHEME=http
           SESSION_DRIVER=file
           MAIL_MAILER=resend
           MAIL_FROM_ADDRESS=noreply@livrolog.com
@@ -142,7 +155,8 @@ jobs:
             docker compose --env-file $APP_DIR/.env up -d --build --wait --remove-orphans
             docker exec -u www-data livrolog-app php artisan migrate --force
             docker exec -u www-data livrolog-app php artisan config:cache
-            docker exec -u www-data livrolog-app php artisan route:cache"
+            docker exec -u www-data livrolog-app php artisan route:cache
+            docker exec -u www-data livrolog-app php artisan reverb:restart"
 
       - name: Smoke test
         run: |
