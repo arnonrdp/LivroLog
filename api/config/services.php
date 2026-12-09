@@ -20,6 +20,8 @@ return [
 
     'resend' => [
         'key' => env('RESEND_KEY'),
+        // Inbox that gets every email received at @livrolog.com (App\Listeners\ForwardReceivedEmail)
+        'forward_to' => env('RESEND_FORWARD_TO'),
     ],
 
     'ses' => [

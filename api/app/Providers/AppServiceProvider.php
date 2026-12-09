@@ -2,8 +2,6 @@
 
 namespace App\Providers;
 
-use App\Events\BookCreated;
-use App\Listeners\EnrichBookWithAmazon;
 use App\Models\Activity;
 use App\Models\Book;
 use App\Models\Comment;
@@ -18,7 +16,6 @@ use App\Services\Amazon\AmazonProviderFactory;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use L5Swagger\GeneratorFactory;
 use OpenApi\Analysers\AttributeAnnotationFactory;
@@ -70,11 +67,7 @@ class AppServiceProvider extends ServiceProvider
                 .'&email='.urlencode($user->email);
         });
 
-        // Register event listeners
-        Event::listen(
-            BookCreated::class,
-            EnrichBookWithAmazon::class,
-        );
+        // Listeners in app/Listeners are auto-discovered: registering them here too runs them twice
 
         // Register observers for activity feed
         UserBook::observe(UserBookObserver::class);
