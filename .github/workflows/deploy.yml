@@ -107,8 +107,6 @@ jobs:
           MAIL_FROM_ADDRESS=noreply@livrolog.com
           MAIL_FROM_NAME=LivroLog
           RESEND_KEY=${{ secrets.RESEND_KEY }}
-          RESEND_WEBHOOK_SECRET=${{ secrets.RESEND_WEBHOOK_SECRET }}
-          RESEND_FORWARD_TO=${{ secrets.RESEND_FORWARD_TO }}
           GOOGLE_BOOKS_API_KEY=${{ secrets.GOOGLE_BOOKS_API_KEY }}
           GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
