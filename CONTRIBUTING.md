@@ -136,8 +136,7 @@ routes/api.php              # API routes (/*)
 ### **Git**
 
 - Main branch: `main`
-- Development: `dev`
-- Features: `feature/feature-name`
+- Features: `feature/feature-name`, from `main`
 
 ### **Commits**
 
