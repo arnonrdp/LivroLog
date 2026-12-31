@@ -106,6 +106,8 @@ jobs:
           MAIL_MAILER=resend
           MAIL_FROM_ADDRESS=noreply@livrolog.com
           MAIL_FROM_NAME=LivroLog
+          MAIL_SHELF_REMINDER=false
+          MAIL_MONTHLY_DIGEST=false
           RESEND_KEY=${{ secrets.RESEND_KEY }}
           GOOGLE_BOOKS_API_KEY=${{ secrets.GOOGLE_BOOKS_API_KEY }}
           GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}

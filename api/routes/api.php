@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AuthorMergeController;
 use App\Http\Controllers\Api\BookController;
+use App\Http\Controllers\Api\EmailPreferenceController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\FeedController;
 use App\Http\Controllers\Api\FollowController;
@@ -51,6 +52,8 @@ Route::middleware(['throttle:10,1'])->group(function () {
 
 // Email verification routes
 Route::get('/auth/verify-email', [EmailVerificationController::class, 'verifyEmail'])->name('verification.verify');
+Route::match(['get', 'post'], '/emails/unsubscribe/{user}', [EmailPreferenceController::class, 'unsubscribe'])
+    ->middleware('signed:relative')->name('emails.unsubscribe');
 
 // Logout route (public - idempotent, always succeeds)
 Route::post('/auth/logout', [AuthController::class, 'logout']);

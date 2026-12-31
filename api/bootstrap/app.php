@@ -37,6 +37,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Catch books that still lack an ASIN (no ISBN at creation, CDN hiccup, ISBN added later)
         $schedule->command('books:backfill-asins')->dailyAt('04:00')->withoutOverlapping();
 
+        // Both do nothing unless turned on in the configuration. 13:00 UTC is 10:00 in Brasília
+        $schedule->command('emails:shelf-reminder')->dailyAt('13:00');
+        $schedule->command('emails:monthly-digest')->monthlyOn(1, '13:00');
+
         // Run queue worker every minute to process jobs
         $schedule->command('queue:work --tries=3 --timeout=60 --sleep=3 --max-jobs=10 --stop-when-empty')
             ->everyMinute()

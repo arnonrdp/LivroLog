@@ -107,6 +107,9 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'remember_token',
         'last_visit_on',
+        'emails_unsubscribed_at',
+        'shelf_reminder_sent_at',
+        'monthly_digest_sent_at',
     ];
 
     /**
@@ -124,6 +127,14 @@ class User extends Authenticatable implements MustVerifyEmail
             'followers_count' => 'integer',
             'following_count' => 'integer',
         ];
+    }
+
+    /**
+     * Readers we may write to: confirmed address, not unsubscribed
+     */
+    public function scopeAcceptsEmails($query)
+    {
+        return $query->whereNotNull('email_verified_at')->whereNull('emails_unsubscribed_at');
     }
 
     /**

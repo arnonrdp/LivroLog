@@ -115,4 +115,8 @@ return [
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
 
+    // Mail sent on our own initiative stays off until someone turns it on
+    'shelf_reminder' => env('MAIL_SHELF_REMINDER', false),
+    'monthly_digest' => env('MAIL_MONTHLY_DIGEST', false),
+
 ];
