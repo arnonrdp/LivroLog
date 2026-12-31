@@ -2,14 +2,14 @@
   <q-dialog v-model="isOpen">
     <q-card style="max-width: 95vw; width: 500px">
       <q-card-section class="row items-center q-pb-none">
-        <div class="text-h6">{{ $t('import-goodreads-title') }}</div>
+        <div class="text-h6">{{ $t(fromSkoob ? 'skoob.import-title' : 'import-goodreads-title') }}</div>
         <q-space />
         <q-btn v-close-popup dense flat icon="close" round />
       </q-card-section>
 
       <q-card-section>
         <!-- Instructions -->
-        <div v-if="!current" class="q-mb-md">
+        <div v-if="!current && !fromSkoob" class="q-mb-md">
           <p class="text-body2 q-mb-sm">{{ $t('import-goodreads-instructions') }}</p>
 
           <!-- Step-by-step with visual guide -->
@@ -149,6 +149,7 @@ import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
   modelValue: boolean
+  fromSkoob?: boolean // /skoob has its own steps
 }>()
 
 const emit = defineEmits<{

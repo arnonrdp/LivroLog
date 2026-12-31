@@ -78,6 +78,12 @@ const routes: Array<RouteRecordRaw> = [
     redirect: '/'
   },
 
+  {
+    path: '/skoob',
+    name: 'skoob',
+    component: () => import('@/views/SkoobView.vue')
+  },
+
   // Public user profiles (must be after specific routes to avoid conflicts)
   {
     path: '/:username',
@@ -156,6 +162,11 @@ router.beforeEach(async (to, _from) => {
       }
     }
   }
+})
+
+// index.html ships the home page as canonical, which would tell Google every other page is a copy of it
+router.afterEach((to) => {
+  document.querySelector('link[rel="canonical"]')?.setAttribute('href', import.meta.env.VITE_FRONTEND_URL + to.path)
 })
 
 export default router

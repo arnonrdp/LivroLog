@@ -213,6 +213,7 @@
   "email-not-verified": "E -posta doğrulanmadı",
   "email-verified": "E -posta doğrulandı",
   "email-verified-successfully": "E -posta başarıyla doğrulandı! \nArtık tüm özelliklere erişebilirsiniz.",
+  "empty-shelf-skoob": "Skoob'dan mı geliyorsun? Rafını getir",
   "empty-shelf-subtitle": "Kitapları manuel olarak ekleyerek veya GoodReads'ten içe aktararak başlayın",
   "empty-shelf-title": "Rafınız boş",
   "error-accepting-request": "İsteği kabul etme hatası",

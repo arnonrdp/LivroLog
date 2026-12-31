@@ -167,4 +167,13 @@ class SocialMediaCrawlerTest extends TestCase
         $size = getimagesizefromstring($response->getContent());
         $this->assertSame([1200, 630], [$size[0], $size[1]]);
     }
+
+    public function test_skoob_page_has_its_own_portuguese_preview(): void
+    {
+        // Used to redirect the crawler to the frontend URL it was already on
+        $this->get('/skoob', self::CRAWLER)
+            ->assertOk()
+            ->assertSee('<meta property="og:title" content="Traga sua estante do Skoob | LivroLog">', false)
+            ->assertSee('/skoob">', false);
+    }
 }

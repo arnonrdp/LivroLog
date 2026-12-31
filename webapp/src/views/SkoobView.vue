@@ -1,0 +1,74 @@
+<template>
+  <!-- Written for readers coming from Skoob, a Brazilian site: Portuguese whatever the interface language -->
+  <q-page class="q-pa-md skoob-page" lang="pt-BR">
+    <h1 class="text-h4 text-weight-medium q-mt-md q-mb-sm">{{ $t('skoob.title') }}</h1>
+    <p class="text-body1">{{ $t('skoob.intro') }}</p>
+
+    <ol class="q-pl-md text-body1">
+      <li class="q-mb-md">
+        <strong>{{ $t('skoob.step-1-title') }}</strong>
+        <div>{{ $t('skoob.step-1-desc') }}</div>
+        <q-btn
+          class="q-mt-xs"
+          color="primary"
+          flat
+          :href="EXTENSION_URL"
+          icon-right="open_in_new"
+          :label="$t('skoob.extension-button')"
+          no-caps
+          rel="noopener"
+          target="_blank"
+        />
+      </li>
+      <li v-for="step in [2, 3, 4]" :key="step" class="q-mb-md">
+        <strong>{{ $t(`skoob.step-${step}-title`) }}</strong>
+        <div>{{ $t(`skoob.step-${step}-desc`) }}</div>
+      </li>
+    </ol>
+
+    <q-btn class="full-width" color="primary" icon="upload" :label="$t('skoob.import-button')" no-caps size="lg" unelevated @click="startImport" />
+    <p v-if="!authStore.isAuthenticated" class="q-mt-sm text-center text-grey-8">{{ $t('skoob.account-needed') }}</p>
+
+    <h2 class="text-h6 q-mt-xl q-mb-sm">{{ $t('skoob.what-comes-title') }}</h2>
+    <p>{{ $t('skoob.what-comes') }}</p>
+    <p class="text-grey-8">{{ $t('skoob.third-party') }}</p>
+
+    <GoodReadsImportDialog v-model="showImportDialog" from-skoob />
+  </q-page>
+</template>
+
+<script setup lang="ts">
+import GoodReadsImportDialog from '@/components/home/GoodReadsImportDialog.vue'
+import { useAuthStore } from '@/stores'
+import { useMeta } from 'quasar'
+import { ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+const EXTENSION_URL = 'https://chromewebstore.google.com/detail/skoob-para-goodreads-e-li/opoganipadbfafmgibimagcploonelje'
+
+const authStore = useAuthStore()
+const { t } = useI18n()
+
+const showImportDialog = ref(false)
+
+useMeta(() => ({
+  title: `${t('skoob.title')} | LivroLog`,
+  meta: { description: { name: 'description', content: t('skoob.meta-description') } }
+}))
+
+function startImport() {
+  if (authStore.isAuthenticated) {
+    showImportDialog.value = true
+  } else {
+    // Back here after signing up, not to the empty shelf
+    authStore.setRedirectPath('/skoob')
+    authStore.openAuthModal('register')
+  }
+}
+</script>
+
+<style scoped lang="sass">
+.skoob-page
+  margin: 0 auto
+  max-width: 640px
+</style>

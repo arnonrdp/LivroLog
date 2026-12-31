@@ -51,8 +51,9 @@ class SeoCrawlerTest extends TestCase
         preg_match_all('#<loc>(.*?)</loc>#', $xml, $matches);
         $locs = $matches[1];
 
-        // one entry per book, plus the homepage on the first page
-        $this->assertCount(4, $locs);
+        // one entry per book, plus the homepage and /skoob on the first page
+        $this->assertCount(5, $locs);
+        $this->assertContains(config('app.frontend_url').'/skoob', $locs);
 
         foreach (Book::pluck('id') as $id) {
             $this->assertContains(config('app.frontend_url').'/books/'.$id, $locs);

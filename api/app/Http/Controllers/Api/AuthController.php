@@ -169,7 +169,7 @@ class AuthController extends Controller
                 'max:20',
                 'unique:users',
                 'regex:/^[a-zA-Z0-9_]+$/', // Only letters, numbers, and underscores
-                'not_regex:/^(admin|api|www|root|support|help|about|contact|terms|privacy|settings|profile|user|users|book|books)$/i', // Reserved usernames
+                User::notReservedUsername(),
             ],
             'password' => self::VALIDATION_PASSWORD_RULES,
             'locale' => self::VALIDATION_LOCALE, // Accept locale from frontend
@@ -885,7 +885,7 @@ class AuthController extends Controller
         $username = $baseUsername;
         $counter = 1;
 
-        while (User::where('username', $username)->exists()) {
+        while (User::isReservedUsername($username) || User::where('username', $username)->exists()) {
             $username = $baseUsername.$counter;
             $counter++;
         }
@@ -1056,7 +1056,7 @@ class AuthController extends Controller
 
         $request->validate([
             'display_name' => 'sometimes|string|max:255',
-            'username' => 'sometimes|string|max:100|unique:users,username,'.$user->id,
+            'username' => ['sometimes', 'string', 'max:100', 'unique:users,username,'.$user->id, User::notReservedUsername($user->username)],
             'email' => 'sometimes|email|max:255|unique:users,email,'.$user->id,
             'shelf_name' => 'sometimes|string|max:255',
             'shelf_texture' => 'sometimes|string|in:wood,marble,black-marble,granite,slate,travertine,concrete,glass,smoked-glass,steel,terrazzo',
@@ -1415,7 +1415,7 @@ class AuthController extends Controller
         ]);
 
         $username = $request->input('username');
-        $exists = User::where('username', $username)->exists();
+        $exists = User::isReservedUsername($username) || User::where('username', $username)->exists();
 
         return response()->json([
             'exists' => $exists,

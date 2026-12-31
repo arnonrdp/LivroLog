@@ -8,6 +8,7 @@
       <div class="button-group">
         <q-btn color="primary" icon="add" :label="$t('add-book')" unelevated @click="goToAdd" />
         <q-btn color="secondary" flat icon="upload" :label="$t('import-goodreads')" @click="$emit('import')" />
+        <q-btn color="secondary" flat icon="move_to_inbox" :label="$t('empty-shelf-skoob')" to="/skoob" />
       </div>
     </div>
   </div>

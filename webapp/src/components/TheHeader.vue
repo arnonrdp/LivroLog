@@ -116,7 +116,7 @@ const peopleTo = computed(() => {
   const path = route.path || '/'
   if (path.startsWith('/people')) return '/people'
   const segments = path.split('/').filter(Boolean)
-  const reserved = new Set(['home', 'add', 'people', 'settings', 'search', 'books', 'feed'])
+  const reserved = new Set(['home', 'add', 'people', 'settings', 'search', 'books', 'feed', 'skoob'])
   if (segments.length === 1 && segments[0] && !reserved.has(segments[0])) return path
   return '/people'
 })

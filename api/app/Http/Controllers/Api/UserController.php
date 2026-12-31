@@ -159,7 +159,7 @@ class UserController extends Controller
         $request->validate([
             'display_name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
-            'username' => 'required|string|max:100|unique:users',
+            'username' => ['required', 'string', 'max:100', 'unique:users', User::notReservedUsername()],
             'shelf_name' => 'nullable|string|max:255',
         ]);
 
@@ -308,7 +308,7 @@ class UserController extends Controller
         $rules = [
             'display_name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users,email,'.$user->id,
-            'username' => 'required|string|max:100|unique:users,username,'.$user->id,
+            'username' => ['required', 'string', 'max:100', 'unique:users,username,'.$user->id, User::notReservedUsername($user->username)],
             'shelf_name' => 'nullable|string|max:255',
             'role' => 'nullable|string|in:user,admin',
         ];

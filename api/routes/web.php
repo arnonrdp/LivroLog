@@ -124,7 +124,7 @@ Route::get('/sitemap-{page}.xml', function (int $page) use ($sitemapPageSize) {
         // Only pages a crawler can actually read are listed. The authenticated routes that used
         // to sit in the static file were dead weight, and so was the literal "/:username".
         $urls = $page === 1
-            ? ['<url><loc>'.htmlspecialchars($frontend).'</loc></url>']
+            ? ['<url><loc>'.htmlspecialchars($frontend).'</loc></url>', '<url><loc>'.htmlspecialchars($frontend).'/skoob</loc></url>']
             : [];
 
         foreach ($books as $book) {

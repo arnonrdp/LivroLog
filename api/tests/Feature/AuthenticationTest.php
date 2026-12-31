@@ -474,4 +474,19 @@ class AuthenticationTest extends TestCase
 
         $response->assertStatus(422);
     }
+
+    public function test_reserved_usernames_cannot_be_taken_by_any_path(): void
+    {
+        $account = ['display_name' => 'Skoob', 'email' => 'skoob@example.com', 'password' => 'Password123!', 'password_confirmation' => 'Password123!'];
+
+        $this->postJson('/auth/register', [...$account, 'username' => 'Skoob'])->assertJsonValidationErrorFor('username');
+        $this->postJson('/auth/register', $account)->assertCreated();
+        $this->assertSame('skoob1', User::where('email', 'skoob@example.com')->sole()->username);
+
+        $user = User::factory()->create(['username' => 'book']);
+        $this->actingAs($user, 'sanctum')->getJson('/auth/check-username?username=skoob')->assertJson(['exists' => true, 'available' => false]);
+        $this->actingAs($user, 'sanctum')->putJson('/auth/me', ['username' => 'skoob'])->assertJsonValidationErrorFor('username');
+        // Taken before the name was reserved: still theirs
+        $this->actingAs($user, 'sanctum')->putJson('/auth/me', ['username' => 'book'])->assertOk();
+    }
 }

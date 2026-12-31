@@ -44,6 +44,28 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasApiTokens, HasFactory, Notifiable;
 
     /**
+     * Frontend pages and API paths that /{username} would otherwise shadow (vue-router ignores case)
+     */
+    private const RESERVED_USERNAMES = '/^(admin|api|www|root|support|help|about|contact|terms|privacy|settings|profile|user|users|book|books|skoob)$/i';
+
+    public static function isReservedUsername(string $username): bool
+    {
+        return preg_match(self::RESERVED_USERNAMES, $username) === 1;
+    }
+
+    /**
+     * Validation rule for a new username. Someone who already has a reserved one may keep it.
+     */
+    public static function notReservedUsername(?string $current = null): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($current) {
+            if (is_string($value) && $value !== $current && self::isReservedUsername($value)) {
+                $fail('validation.not_regex')->translate();
+            }
+        };
+    }
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var list<string>

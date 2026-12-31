@@ -31,6 +31,16 @@ class SocialMediaCrawlerMiddleware
                 return $this->renderHomePage($request, $forceOg);
             }
 
+            if (preg_match('#^skoob/?$#i', $path)) {
+                return $this->renderStaticPage(
+                    '/skoob',
+                    'Traga sua estante do Skoob | LivroLog',
+                    'Passo a passo para levar seus livros, notas e resenhas do Skoob para o LivroLog.',
+                    true,
+                    $forceOg
+                );
+            }
+
             // Book detail pages: /books/{id}
             // Checked before the profile regex so "books" is never read as a username
             if (preg_match('#^books/([A-Za-z0-9_-]+)/?$#', $path, $matches)) {
@@ -112,27 +122,39 @@ class SocialMediaCrawlerMiddleware
      */
     private function renderHomePage(Request $request, bool $forceOg): Response
     {
-        $frontend = rtrim(config('app.frontend_url'), '/');
-        $currentUrl = $frontend; // canonical to frontend
-        $imageUrl = $frontend.'/screenshot-web.jpg';
-
         // Basic i18n based on Accept-Language
         $lang = strtolower($request->header('Accept-Language', ''));
         $isPt = str_contains($lang, 'pt');
-        $title = 'LivroLog';
-        $description = $isPt
-            ? 'O lugar perfeito para catalogar seus livros. Adicione sua estante e veja o que seus amigos estão lendo.'
-            : "A place for you to organize everything you've read. Add your books and see what your friends are reading.";
+
+        return $this->renderStaticPage(
+            '',
+            'LivroLog',
+            $isPt
+                ? 'O lugar perfeito para catalogar seus livros. Adicione sua estante e veja o que seus amigos estão lendo.'
+                : "A place for you to organize everything you've read. Add your books and see what your friends are reading.",
+            $isPt,
+            $forceOg
+        );
+    }
+
+    /**
+     * Render a page that is the same for everyone. Without it, the /{username} route would
+     * redirect the crawler back to the URL it is on.
+     */
+    private function renderStaticPage(string $path, string $title, string $description, bool $isPt, bool $forceOg): Response
+    {
+        $frontend = rtrim(config('app.frontend_url'), '/');
+        $imageUrl = $frontend.'/screenshot-web.jpg';
 
         $html = $this->generateHtmlWithMetaTags([
             'title' => $title,
             'description' => $description,
             'og:type' => 'website',
-            'og:url' => $currentUrl,
+            'og:url' => $frontend.$path,
             'og:title' => $title,
             'og:description' => $description,
             'og:image' => $imageUrl,
-            'og:image:alt' => 'Homepage of the LivroLog website with a bookcase with several book covers',
+            'og:image:alt' => $isPt ? 'Estante do LivroLog com várias capas de livros' : 'Homepage of the LivroLog website with a bookcase with several book covers',
             'og:site_name' => 'LivroLog',
             'og:locale' => $isPt ? 'pt_BR' : 'en_US',
             'og:image:width' => '1200',
