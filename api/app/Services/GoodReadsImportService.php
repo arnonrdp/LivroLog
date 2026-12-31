@@ -19,12 +19,17 @@ class GoodReadsImportService
 
     public const FAILED = 'failed';
 
+    public const POSTPONED = 'postponed';
+
     public function __construct(private AmazonProviderFactory $amazon, private GoogleBooksProvider $google) {}
 
     /**
      * Import one CSV row. Never changes what is already on the shelf or in a review.
+     *
+     * An API that is down or over its limit did not say the book does not exist: the row is
+     * postponed, and only the last try gives up on the APIs and uses the row's own data.
      */
-    public function importRow(User $user, array $row): string
+    public function importRow(User $user, array $row, bool $lastTry = false): string
     {
         $title = trim($row['Title'] ?? '');
 
@@ -33,7 +38,11 @@ class GoodReadsImportService
         }
 
         try {
-            $book = $this->findOrCreateBook($user, $title, trim($row['Author'] ?? ''), $this->isbn($row), $this->asin($row), $row);
+            $book = $this->findOrCreateBook($user, $title, trim($row['Author'] ?? ''), $this->isbn($row), $this->asin($row), $row, $lastTry);
+
+            if (! $book) {
+                return self::POSTPONED;
+            }
 
             $alreadyOnShelf = $user->books()->where('books.id', $book->id)->exists();
 
@@ -134,17 +143,22 @@ class GoodReadsImportService
     }
 
     /**
-     * The book from our catalogue, from the book APIs or, when nobody knows it, from the row itself
+     * The book from our catalogue, from the book APIs or, when nobody knows it, from the row itself.
+     * Null when an API could not answer and there is still time to ask again.
      */
-    private function findOrCreateBook(User $user, string $title, string $author, ?string $isbn, ?string $asin, array $row): Book
+    private function findOrCreateBook(User $user, string $title, string $author, ?string $isbn, ?string $asin, array $row, bool $lastTry): ?Book
     {
         if ($book = $this->findInCatalogue($user, $title, $author, $isbn, $asin)) {
             return $book;
         }
 
-        $found = $this->searchApis($title, $author, $isbn, $asin);
+        [$found, $allAnswered] = $this->searchApis($title, $author, $isbn, $asin);
 
-        return $found ? $this->bookFromApi($found) : $this->bookFromRow($title, $author, $isbn, $asin, $row);
+        if ($found) {
+            return $this->bookFromApi($found);
+        }
+
+        return $allAnswered || $lastTry ? $this->bookFromRow($title, $author, $isbn, $asin, $row) : null;
     }
 
     private function findInCatalogue(User $user, string $title, string $author, ?string $isbn, ?string $asin): ?Book
@@ -181,8 +195,10 @@ class GoodReadsImportService
 
     /**
      * Ask each API by ISBN and then by title and author, until one has the right book
+     *
+     * @return array{?array, bool} The book, and whether every API gave an answer
      */
-    private function searchApis(string $title, string $author, ?string $isbn, ?string $asin): ?array
+    private function searchApis(string $title, string $author, ?string $isbn, ?string $asin): array
     {
         $plainTitle = $this->plainTitle($title);
 
@@ -193,12 +209,15 @@ class GoodReadsImportService
         }
 
         $amazon = $this->amazon->create();
+        $allAnswered = true;
 
         if ($asin) {
-            $book = $amazon->getItems([$asin], ['region' => 'BR'])['books'][0] ?? null;
+            $result = $amazon->getItems([$asin], ['region' => 'BR']);
+            $allAnswered = ! ($result['retry'] ?? false);
+            $book = $result['books'][0] ?? null;
 
             if ($book && BookMatcher::plausible($book, $title, $author)) {
-                return $book;
+                return [$book, true];
             }
         }
 
@@ -208,12 +227,14 @@ class GoodReadsImportService
                 $match = BookMatcher::best($result['books'], $title, $author, $isbn);
 
                 if ($match) {
-                    return $match;
+                    return [$match, true];
                 }
+
+                $allAnswered = $allAnswered && ! ($result['retry'] ?? false);
             }
         }
 
-        return null;
+        return [null, $allAnswered];
     }
 
     private function bookFromApi(array $found): Book

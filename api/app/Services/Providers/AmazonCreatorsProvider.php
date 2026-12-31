@@ -18,6 +18,8 @@ class AmazonCreatorsProvider implements BookSearchProvider
 
     private const MAX_PAGES = 2;
 
+    private const REFUSED_KEY = 'amazon_creators_refused';
+
     private AmazonCreatorsApiClient $apiClient;
 
     public function __construct(AmazonCreatorsApiClient $apiClient)
@@ -31,9 +33,13 @@ class AmazonCreatorsProvider implements BookSearchProvider
             return $this->buildErrorResponse('Amazon Creators provider is disabled');
         }
 
+        if ($refusal = Cache::get(self::REFUSED_KEY)) {
+            return $this->buildErrorResponse($refusal);
+        }
+
         try {
             if ($this->isRateLimited($query)) {
-                return $this->buildErrorResponse('Amazon API rate limited - try again later');
+                return $this->buildErrorResponse('Amazon API rate limited - try again later', retry: true);
             }
 
             $searchQuery = $this->buildSearchQuery($query, $options);
@@ -55,7 +61,7 @@ class AmazonCreatorsProvider implements BookSearchProvider
                 'error' => $e->getMessage(),
             ]);
 
-            return $this->buildErrorResponse('Search failed: '.$e->getMessage());
+            return $this->failure('Search failed: '.$e->getMessage(), $e);
         }
     }
 
@@ -74,6 +80,10 @@ class AmazonCreatorsProvider implements BookSearchProvider
 
         if (empty($asins)) {
             return $this->buildErrorResponse('No ASINs provided');
+        }
+
+        if ($refusal = Cache::get(self::REFUSED_KEY)) {
+            return $this->buildErrorResponse($refusal);
         }
 
         $asins = array_slice($asins, 0, 10);
@@ -105,7 +115,7 @@ class AmazonCreatorsProvider implements BookSearchProvider
                 'error' => $e->getMessage(),
             ]);
 
-            return $this->buildErrorResponse('GetItems failed: '.$e->getMessage());
+            return $this->failure('GetItems failed: '.$e->getMessage(), $e);
         }
     }
 
@@ -273,10 +283,29 @@ class AmazonCreatorsProvider implements BookSearchProvider
         ];
     }
 
-    private function buildErrorResponse(string $message): array
+    /**
+     * Amazon turns away accounts with few sales. That does not pass in minutes, so it is not worth
+     * a retry, nor asking again on every search.
+     */
+    private function failure(string $message, \Exception $e): array
+    {
+        $refused = in_array($e->getCode(), [401, 403], true);
+
+        if ($refused) {
+            Cache::put(self::REFUSED_KEY, $message, now()->addHour());
+        }
+
+        return $this->buildErrorResponse($message, retry: ! $refused && $e->getCode() !== 400);
+    }
+
+    /**
+     * @param  bool  $retry  Amazon did not answer the question; the same one may work later
+     */
+    private function buildErrorResponse(string $message, bool $retry = false): array
     {
         return [
             'success' => false,
+            'retry' => $retry,
             'provider' => $this->getName(),
             'books' => [],
             'total_found' => 0,

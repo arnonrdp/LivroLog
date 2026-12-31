@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Model;
  *     @OA\Property(property="imported", type="integer", example=110),
  *     @OA\Property(property="skipped", type="integer", example=6, description="Already on the shelf"),
  *     @OA\Property(property="failed", type="integer", example=4),
+ *     @OA\Property(property="failed_titles", type="array", nullable=true, @OA\Items(type="string"), description="Titles that were not imported"),
+ *     @OA\Property(property="waiting", type="integer", example=2, description="Books to look for again in a few minutes, because a book API did not answer"),
  *     @OA\Property(property="active", type="boolean", example=true, description="Whether it is still running")
  * )
  */
@@ -39,11 +41,13 @@ class GoodReadsImport extends Model
 
     protected $casts = [
         'rows' => 'array',
+        'postponed' => 'array',
+        'failed_titles' => 'array',
     ];
 
-    protected $visible = ['id', 'total', 'processed', 'imported', 'skipped', 'failed', 'active'];
+    protected $visible = ['id', 'total', 'processed', 'imported', 'skipped', 'failed', 'failed_titles', 'waiting', 'active'];
 
-    protected $appends = ['active'];
+    protected $appends = ['active', 'waiting'];
 
     /**
      * Get the user that owns this import.
@@ -51,6 +55,11 @@ class GoodReadsImport extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function getWaitingAttribute(): int
+    {
+        return count($this->postponed ?? []);
     }
 
     /**

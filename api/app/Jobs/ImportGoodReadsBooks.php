@@ -29,7 +29,14 @@ class ImportGoodReadsBooks implements ShouldQueue
 
     public bool $deleteWhenMissingModels = true;
 
-    public function __construct(public GoodReadsImport $import) {}
+    // Minutes to wait before each new round over the rows that were postponed
+    private const RETRY_AFTER = [2, 10];
+
+    /**
+     * @param  int  $round  0 reads the file; the others go over the postponed rows
+     * @param  int|null  $left  Postponed rows still to try in this round
+     */
+    public function __construct(public GoodReadsImport $import, public int $round = 0, public ?int $left = null) {}
 
     /**
      * Execute the job.
@@ -37,9 +44,10 @@ class ImportGoodReadsBooks implements ShouldQueue
     public function handle(GoodReadsImportService $importer): void
     {
         $deadline = now()->addSeconds(self::SECONDS_TO_START_ROWS);
+        $lastTry = $this->round >= count(self::RETRY_AFTER);
 
-        foreach (array_slice($this->import->rows ?? [], $this->import->processed, self::BATCH_SIZE) as $row) {
-            $this->countRow($importer->importRow($this->import->user, $row));
+        foreach ($this->nextRows() as $index) {
+            $this->record($index, $importer->importRow($this->import->user, $this->import->rows[$index], $lastTry));
 
             if (now()->gte($deadline)) {
                 break;
@@ -54,25 +62,72 @@ class ImportGoodReadsBooks implements ShouldQueue
      */
     public function failed(\Throwable $exception): void
     {
-        Log::error("GoodReads import {$this->import->id} gave up on row {$this->import->processed}: {$exception->getMessage()}");
+        $index = $this->nextRows()[0] ?? null;
 
-        $this->countRow(GoodReadsImportService::FAILED);
+        if ($index === null) {
+            return;
+        }
+
+        Log::error("GoodReads import {$this->import->id} gave up on row {$index}: {$exception->getMessage()}");
+
+        $this->record($index, GoodReadsImportService::FAILED);
         $this->continueOrFinish();
     }
 
-    private function countRow(string $result): void
+    /**
+     * Positions in the file. Every row before the cursor is either counted or postponed.
+     */
+    private function nextRows(): array
     {
-        $this->import->increment($result, 1, ['processed' => $this->import->processed + 1]);
+        $postponed = $this->import->postponed ?? [];
+
+        if ($this->round > 0) {
+            return array_slice($postponed, 0, min(self::BATCH_SIZE, $this->left));
+        }
+
+        $cursor = $this->import->processed + count($postponed);
+
+        return $cursor < $this->import->total ? range($cursor, min($cursor + self::BATCH_SIZE, $this->import->total) - 1) : [];
     }
 
-    private function continueOrFinish(): void
+    private function record(int $index, string $result): void
     {
-        if ($this->import->processed < $this->import->total) {
-            self::dispatch($this->import);
+        // Back to the end of the line, so one bad row does not hold the others
+        $postponed = array_values(array_diff($this->import->postponed ?? [], [$index]));
+        $this->left = $this->left === null ? null : $this->left - 1;
+
+        if ($result === GoodReadsImportService::POSTPONED) {
+            $this->import->postponed = [...$postponed, $index];
+            $this->import->save();
 
             return;
         }
 
-        $this->import->update(['rows' => null]);
+        if ($result === GoodReadsImportService::FAILED) {
+            $title = trim($this->import->rows[$index]['Title'] ?? '');
+            // Without a title, the line in the file (the first one is the header)
+            $this->import->failed_titles = [...$this->import->failed_titles ?? [], $title !== '' ? $title : '#'.($index + 2)];
+        }
+
+        $this->import->postponed = $postponed ?: null;
+        $this->import->processed++;
+        $this->import->{$result}++;
+        $this->import->save();
+    }
+
+    private function continueOrFinish(): void
+    {
+        $waiting = count($this->import->postponed ?? []);
+
+        if ($this->import->processed + $waiting < $this->import->total) {
+            self::dispatch($this->import);
+        } elseif ($waiting === 0) {
+            $this->import->update(['rows' => null]);
+        } elseif ($this->left > 0) {
+            self::dispatch($this->import, $this->round, $this->left);
+        } else {
+            self::dispatch($this->import, $this->round + 1, $waiting)
+                ->delay(now()->addMinutes(self::RETRY_AFTER[$this->round] ?? 10));
+        }
     }
 }

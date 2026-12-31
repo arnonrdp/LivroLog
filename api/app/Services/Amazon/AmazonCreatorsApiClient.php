@@ -2,6 +2,7 @@
 
 namespace App\Services\Amazon;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -177,7 +178,12 @@ class AmazonCreatorsApiClient
         // Handle rate limiting
         if ($response->status() === 429) {
             Log::warning('Amazon Creators API: Rate limited');
-            throw new \Exception('Amazon API rate limited - try again later');
+            throw new \Exception('Amazon API rate limited - try again later', 429);
+        }
+
+        // "Nothing found" comes as an error too, but it is an answer
+        if (preg_match('/NoResults|ResourceNotFound|No results found/i', $response->body())) {
+            return $this->normalizeResponseKeys(Arr::except($response->json() ?? [], ['errors', 'Errors']));
         }
 
         if (! $response->successful()) {
@@ -187,7 +193,7 @@ class AmazonCreatorsApiClient
                 'error' => $error,
                 'url' => $url,
             ]);
-            throw new \Exception('Amazon API error: '.$error);
+            throw new \Exception('Amazon API error: '.$error, $response->status());
         }
 
         $data = $response->json();

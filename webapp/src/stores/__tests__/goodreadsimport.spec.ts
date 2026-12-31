@@ -22,7 +22,7 @@ vi.mock('../userbook', () => ({ useUserBookStore: () => ({ getUserBooks }) }))
 import { useGoodReadsImportStore } from '../goodreadsimport'
 
 function progress(processed: number, id = 7): GoodReadsImport {
-  return { id, total: 40, processed, imported: processed, skipped: 0, failed: 0, active: processed < 40 }
+  return { id, total: 40, processed, imported: processed, skipped: 0, failed: 0, failed_titles: null, waiting: 0, active: processed < 40 }
 }
 
 describe('GoodReads import store', () => {

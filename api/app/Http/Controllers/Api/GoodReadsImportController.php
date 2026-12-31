@@ -107,7 +107,7 @@ class GoodReadsImportController extends Controller
     private function latestImport(User $user): ?GoodReadsImport
     {
         return $user->goodreadsImports()
-            ->select(['id', 'user_id', 'total', 'processed', 'imported', 'skipped', 'failed', 'updated_at'])
+            ->select(['id', 'user_id', 'total', 'processed', 'imported', 'skipped', 'failed', 'postponed', 'failed_titles', 'updated_at'])
             ->latest('id')
             ->first();
     }

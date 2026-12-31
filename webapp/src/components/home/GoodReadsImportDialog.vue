@@ -90,6 +90,7 @@
           <div class="text-h6 q-mb-md">{{ $t('import-in-progress') }}</div>
           <q-linear-progress :aria-label="$t('import-in-progress')" color="primary" rounded size="12px" :value="current.processed / current.total" />
           <div class="q-mt-sm">{{ $t('import-progress', { processed: current.processed, total: current.total }) }}</div>
+          <p v-if="current.waiting > 0" class="q-mb-none q-mt-md text-body2">{{ $t('import-waiting', { count: current.waiting }) }}</p>
           <p class="q-mt-md text-body2 text-grey-7">{{ $t('import-keeps-running') }}</p>
         </div>
 
@@ -128,6 +129,9 @@
                   <q-item-section>
                     <q-item-label>{{ $t('failed-books') }}</q-item-label>
                     <q-item-label caption>{{ current.failed }} {{ $t('could-not-import') }}</q-item-label>
+                    <ul v-if="current.failed_titles" class="failed-titles q-mb-none q-mt-xs q-pl-md text-caption text-left">
+                      <li v-for="(title, index) in current.failed_titles" :key="index">{{ failedTitle(title) }}</li>
+                    </ul>
                   </q-item-section>
                 </q-item>
               </q-list>
@@ -185,6 +189,11 @@ function onFileRejected() {
   })
 }
 
+// The API sends '#12' for a line that has no title
+function failedTitle(title: string) {
+  return /^#\d+$/.test(title) ? t('import-line-without-title', { line: title.slice(1) }) : title
+}
+
 function startImport() {
   if (selectedFile.value) importStore.postGoodReadsImports(selectedFile.value)
 }
@@ -195,6 +204,10 @@ function openGoodReadsExport() {
 </script>
 
 <style scoped lang="sass">
+.failed-titles
+  max-height: 160px
+  overflow-y: auto
+
 .instruction-steps
   .step-item
     display: flex

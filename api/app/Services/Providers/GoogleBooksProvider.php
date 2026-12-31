@@ -59,7 +59,7 @@ class GoogleBooksProvider implements BookSearchProvider
             }
 
         } catch (\Exception $e) {
-            $result = $this->buildErrorResponse($e->getMessage());
+            $result = $this->buildErrorResponse($e->getMessage(), retry: true);
         }
 
         return $result;
@@ -197,7 +197,8 @@ class GoogleBooksProvider implements BookSearchProvider
     private function processApiResponse($response, string $searchQuery, string $originalQuery): array
     {
         if (! $response->successful()) {
-            return $this->buildErrorResponse('API request failed');
+            // Google answers 403 when the quota is over
+            return $this->buildErrorResponse('API request failed', retry: in_array($response->status(), [403, 429]) || $response->serverError());
         }
 
         $data = $response->json();
@@ -382,10 +383,14 @@ class GoogleBooksProvider implements BookSearchProvider
         ];
     }
 
-    private function buildErrorResponse(string $message): array
+    /**
+     * @param  bool  $retry  Google did not answer the question; the same one may work later
+     */
+    private function buildErrorResponse(string $message, bool $retry = false): array
     {
         return [
             'success' => false,
+            'retry' => $retry,
             'provider' => $this->getName(),
             'books' => [],
             'total_found' => 0,

@@ -7,11 +7,14 @@ use App\Models\Book;
 use App\Models\GoodReadsImport;
 use App\Models\Review;
 use App\Models\User;
+use App\Services\Amazon\AmazonOAuthTokenManager;
 use App\Services\GoodReadsImportService;
+use App\Services\Providers\AmazonCreatorsProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -253,6 +256,7 @@ class GoodReadsImportTest extends TestCase
 
         $import = GoodReadsImport::sole();
         $this->assertSame([2, 1, 1], [$import->processed, $import->imported, $import->failed]);
+        $this->assertSame(['Trava'], $import->failed_titles);
     }
 
     public function test_only_one_import_runs_at_a_time_unless_it_is_dead(): void
@@ -407,6 +411,73 @@ class GoodReadsImportTest extends TestCase
             'A hora da estrela' => ['9786555950236', null, 'read'],
             'Cordel do vento' => [null, 'Edição do autor', 'want_to_read'],
         ], $shelf);
+    }
+
+    public function test_api_that_does_not_answer_is_asked_again_later(): void
+    {
+        Queue::fake();
+        $unknown = ['ISBN' => '', 'ISBN13' => ''];
+        $this->import(
+            $this->row(['Title' => 'Vidas secas', 'Author' => 'Graciliano Ramos', ...$unknown]),
+            $this->row(['Title' => '']),
+            $this->row(),
+            $this->row(['Title' => 'Raro', 'Author' => 'Alguém', ...$unknown]),
+        );
+        $lastJob = fn () => Queue::pushed(ImportGoodReadsBooks::class)->last();
+        $run = function (callable $google) use ($lastJob): void {
+            Http::swap(new HttpFactory);
+            Http::fake($google);
+            $lastJob()->handle(app(GoodReadsImportService::class));
+        };
+
+        $run(fn () => Http::response([], 429));
+
+        $this->getJson('/user/goodreads-imports/latest')
+            ->assertJsonPath('import.processed', 2)->assertJsonPath('import.waiting', 2)->assertJsonPath('import.active', true)
+            ->assertJsonPath('import.failed_titles', ['#3'])->assertJsonMissingPath('import.postponed');
+        $this->assertSame([1, 2], [$lastJob()->round, $lastJob()->left]);
+        $this->assertEqualsWithDelta(120, now()->diffInSeconds($lastJob()->delay), 2);
+
+        // Two minutes later one of them is found
+        $volume = $this->volume('Vidas secas', 'Graciliano Ramos', '9786555617924');
+        $run(fn (Request $request) => str_contains($request['q'] ?? '', 'Vidas secas') ? Http::response(['items' => [['id' => 'g1', 'volumeInfo' => $volume]]]) : Http::response([], 503));
+
+        $this->assertSame('9786555617924', Book::where('title', 'Vidas secas')->sole()->isbn);
+        $this->assertSame([1, 2, 1], [GoodReadsImport::sole()->waiting, $lastJob()->round, $lastJob()->left]);
+
+        // On the last round, a book that still could not be looked up comes from the file
+        $run(fn () => Http::failedConnection());
+
+        $import = GoodReadsImport::sole();
+        $this->assertSame([4, 3, 1, 0, null], [$import->processed, $import->imported, $import->failed, $import->waiting, $import->rows]);
+        $this->assertEqualsCanonicalizing(['Dom Casmurro', 'Vidas secas', 'Raro'], $this->user->books()->pluck('title')->all());
+        Queue::assertPushedTimes(ImportGoodReadsBooks::class, 3);
+    }
+
+    public function test_amazon_refusal_is_not_retried_and_a_limit_is(): void
+    {
+        config(['services.amazon.creators_api.enabled' => true]);
+        $this->mock(AmazonOAuthTokenManager::class, function ($mock) {
+            $mock->shouldReceive('hasCredentials')->andReturn(true);
+            $mock->shouldReceive('getAccessToken')->andReturn('token');
+        });
+        $search = function (int $status, array $body): array {
+            Http::swap(new HttpFactory);
+            Http::fake(['creatorsapi.amazon/*' => Http::response($body, $status)]);
+            Cache::forget('amazon_creators_last_request'); // one search per second
+
+            return app(AmazonCreatorsProvider::class)->search('Vidas secas', ['pages' => 1]);
+        };
+
+        $this->assertTrue($search(429, [])['retry']);
+        $this->assertTrue($search(500, [])['retry']);
+        $this->assertFalse($search(404, ['type' => 'ResourceNotFoundException', 'message' => 'No results found for your search request'])['retry']);
+        $this->assertFalse($search(200, ['errors' => [['code' => 'NoResults', 'message' => 'No results found for your request.']]])['retry']);
+        $this->assertFalse($search(403, ['message' => 'Your account does not currently meet the eligibility requirements.'])['retry']);
+
+        // Refused a moment ago: not even asked
+        $this->assertFalse($search(200, [])['success']);
+        Http::assertNothingSent();
     }
 
     public function test_book_nobody_knows_is_created_from_the_row(): void
