@@ -59,6 +59,65 @@ class BookMatcher
     }
 
     /**
+     * The books of a free text search, the one that was asked for first: title and author, then
+     * title or author alone, then whatever has most of the words. Portuguese first among equals.
+     */
+    public static function rank(array $books, string $query): array
+    {
+        $order = array_map(fn (array $book) => [
+            ...self::relevance($book, $query),
+            ...self::preference($book),
+            self::splitTitle($book['title'] ?? '')[1] === '', // "Vidas secas" before "Vidas secas: edição de luxo"
+        ], $books);
+
+        // Stable, so the order of the search itself decides the ties
+        uksort($books, fn (int|string $a, int|string $b) => $order[$b] <=> $order[$a]);
+
+        return array_values($books);
+    }
+
+    /**
+     * @return array{int, float} How the query matches, and the share of its words found in the book
+     */
+    private static function relevance(array $book, string $query): array
+    {
+        $isbn = self::isbn13($query);
+
+        if ($isbn) {
+            return [in_array($isbn, self::isbnsOf($book), true) ? 5 : 0, 0];
+        }
+
+        $title = $book['title'] ?? '';
+        $names = self::names($book['authors'] ?? '');
+        $wanted = self::normalizeTitle($query);
+        $words = self::names($query);
+        $found = array_filter($words, fn (string $word) => self::contains([...self::names($title.' '.($book['subtitle'] ?? '')), ...$names], [$word]));
+        $share = $words ? count($found) / count($words) : 0;
+
+        if (self::isOtherWork($query, $title)) {
+            return [0, $share];
+        }
+
+        [$main, $extra] = self::splitTitle($title);
+
+        foreach ([$main => self::isEditionNote($extra) ? 4 : 3, self::normalizeTitle($title) => 4] as $candidate => $score) {
+            $candidate = (string) $candidate; // "1984" is an integer as a key
+
+            if ($candidate === '' || ! preg_match('/^(.* )?'.$candidate.'( .*)?$/', $wanted, $rest)) {
+                continue;
+            }
+
+            $rest = self::names(($rest[1] ?? '').' '.($rest[2] ?? ''));
+
+            if ($rest && self::contains($names, $rest)) {
+                return [$score, $share];
+            }
+        }
+
+        return [$wanted === self::normalizeTitle($title) ? 2 : 1, $share];
+    }
+
+    /**
      * Same title, whatever the accents, case, punctuation, leading article and notes in parentheses.
      */
     public static function sameTitle(string $wanted, string $title, ?string $subtitle = null): bool
@@ -195,7 +254,7 @@ class BookMatcher
             return null;
         }
 
-        return preg_match('/\b(edicao|edition|vencedor|ed)\b/', $rest) ? '' : $wantedRest.$rest;
+        return self::isEditionNote($rest) ? '' : $wantedRest.$rest;
     }
 
     /**
@@ -207,6 +266,14 @@ class BookMatcher
         $parts = preg_split('/\s*:\s*|\s+[-–—|]\s+/u', $title, 2);
 
         return [self::normalizeTitle($parts[0]), self::normalize($parts[1] ?? '')];
+    }
+
+    /**
+     * "Edição comemorativa", "Vencedor Jabuti 2021": the same book in another cover
+     */
+    private static function isEditionNote(string $text): bool
+    {
+        return (bool) preg_match('/\b(edicao|edition|vencedor|ed)\b/', $text);
     }
 
     private static function isOtherWork(string $wanted, string $title): bool
@@ -243,15 +310,18 @@ class BookMatcher
         return array_filter(array_map(self::isbn13(...), [$book['isbn'] ?? null, $book['isbn_13'] ?? null, $book['isbn_10'] ?? null]));
     }
 
+    /**
+     * Among editions of one book: Portuguese, then Brazilian (ISBN 978-65 or 978-85), then with a cover
+     */
     private static function preference(mixed $book): array
     {
-        $language = $book['language'] ?? null;
+        $isbns = self::isbnsOf($book);
 
         return [
-            self::isPortuguese($language),
-            strtolower((string) $language) !== 'pt-pt',
+            self::isPortuguese($book['language'] ?? null),
+            preg_match('/^978(65|85)/', $isbns ? reset($isbns) : ''),
             ! self::isBlank($book['thumbnail'] ?? null),
-            self::isbnsOf($book) !== [],
+            $isbns !== [],
         ];
     }
 

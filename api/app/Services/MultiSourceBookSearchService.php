@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\BookSearchProvider;
-use App\Services\Providers\AmazonBooksProvider;
+use App\Services\Amazon\AmazonProviderFactory;
 use App\Services\Providers\GoogleBooksProvider;
 use App\Transformers\BookTransformer;
 use Illuminate\Support\Facades\Cache;
@@ -49,8 +49,7 @@ class MultiSourceBookSearchService
         $usedIsbns = [];
 
         // Strategy: Try Amazon first, then Google Books as fallback
-        $amazon = $this->findProviderByName('Amazon Books');
-        $google = $this->findProviderByName('Google Books');
+        [$amazon, $google] = $this->providers;
 
         $amazonResult = null;
         $googleResult = null;
@@ -67,7 +66,7 @@ class MultiSourceBookSearchService
                 ];
 
                 if ($amazonResult['success'] && ! empty($amazonResult['books'])) {
-                    $transformedBooks = $transformer->transform($amazonResult['books'], $includes);
+                    $transformedBooks = $transformer->transform($amazonResult['books'], [...$includes, 'language']);
 
                     $allBooks = array_merge($allBooks, $transformedBooks);
 
@@ -112,7 +111,7 @@ class MultiSourceBookSearchService
                 ];
 
                 if ($googleResult['success'] && ! empty($googleResult['books'])) {
-                    $transformedBooks = $transformer->transform($googleResult['books'], $includes);
+                    $transformedBooks = $transformer->transform($googleResult['books'], [...$includes, 'language']);
 
                     // Filter out books with ISBNs we already have from Amazon
                     foreach ($transformedBooks as $book) {
@@ -158,7 +157,11 @@ class MultiSourceBookSearchService
 
         // No provider found results - build failure response
         $failureResult = $this->buildFailureResult($query, $providerResults);
-        Cache::put($cacheKey, $failureResult, self::CACHE_TTL_FAILURE);
+
+        // An API that did not answer has not said there is nothing
+        if (! ($amazonResult['retry'] ?? false) && ! ($googleResult['retry'] ?? false)) {
+            Cache::put($cacheKey, $failureResult, self::CACHE_TTL_FAILURE);
+        }
 
         return $failureResult;
     }
@@ -227,7 +230,7 @@ class MultiSourceBookSearchService
     private function initializeProviders(): void
     {
         $this->providers = [
-            new AmazonBooksProvider,
+            app(AmazonProviderFactory::class)->create(),
             new GoogleBooksProvider,
         ];
 
@@ -323,7 +326,8 @@ class MultiSourceBookSearchService
         $normalized = $this->normalizeQuery($query);
         $optionsHash = hash('sha256', serialize($options));
 
-        return 'multi_search:'.hash('sha256', $normalized.$optionsHash);
+        // v2: results carry the language and come by relevance
+        return 'multi_search:v2:'.hash('sha256', $normalized.$optionsHash);
     }
 
     /**

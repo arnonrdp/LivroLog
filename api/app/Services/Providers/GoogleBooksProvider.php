@@ -22,7 +22,7 @@ class GoogleBooksProvider implements BookSearchProvider
                 'maxResults' => $options['maxResults'] ?? 20,
                 'printType' => 'books', // Only books, exclude magazines
                 // By date, study guides and new editions bury the book that was asked for
-                'orderBy' => isset($options['title']) ? 'relevance' : 'newest',
+                'orderBy' => 'relevance',
                 'key' => config('services.google_books.api_key'),
             ];
 
@@ -80,91 +80,8 @@ class GoogleBooksProvider implements BookSearchProvider
             return trim('intitle:'.$quote($options['title']).($options['author'] !== '' ? ' inauthor:'.$quote($options['author']) : ''));
         }
 
-        $cleanQuery = $this->removeArticles($query);
-        $wordCount = str_word_count($cleanQuery);
-
-        // Check if it looks like an author name (2+ words, likely proper names)
-        if ($this->looksLikeAuthorName($cleanQuery)) {
-            return "inauthor:$cleanQuery";
-        }
-
-        // For single words or title-like phrases, use intitle
-        if ($wordCount >= 1) {
-            return "intitle:$cleanQuery";
-        }
-
-        // Fallback
-        return $cleanQuery;
-    }
-
-    private function looksLikeAuthorName(string $query): bool
-    {
-        $words = explode(' ', trim($query));
-        $wordCount = count($words);
-
-        // Must have exactly 2 words (first name + last name)
-        if ($wordCount !== 2) {
-            return false;
-        }
-
-        // Check if both words are capitalized (proper nouns)
-        $capitalizedCount = 0;
-        foreach ($words as $word) {
-            if (ctype_upper($word[0]) && ctype_lower(substr($word, 1))) {
-                $capitalizedCount++;
-            }
-        }
-
-        // Only consider it an author if BOTH words are properly capitalized
-        // This excludes things like "Quarta Asa" which could be a book title
-        return $capitalizedCount === 2 && $this->hasCommonNamePatterns($words);
-    }
-
-    private function hasCommonNamePatterns(array $words): bool
-    {
-        // Common first names patterns
-        $firstNames = ['rebecca', 'john', 'jane', 'michael', 'sarah', 'david', 'maria', 'carlos', 'ana', 'pedro', 'jose', 'antonio'];
-
-        // Common last name suffixes
-        $lastNameSuffixes = ['son', 'sen', 'ez', 'oz', 'sson', 'ros', 'rez'];
-
-        $firstWord = strtolower($words[0]);
-        $lastWord = strtolower($words[1]);
-
-        // Check if first word is a common first name
-        if (in_array($firstWord, $firstNames)) {
-            return true;
-        }
-
-        // Check if last word has common surname patterns
-        foreach ($lastNameSuffixes as $suffix) {
-            if (str_ends_with($lastWord, $suffix)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function removeArticles(string $query): string
-    {
-        $words = explode(' ', trim($query));
-
-        // Remove common articles and short words that don't add search value
-        $commonArticles = ['a', 'an', 'the', 'o', 'os', 'as', 'um', 'uma', 'de', 'da', 'do', 'e', 'and', 'or', 'of', 'in', 'on', 'at', 'to', 'for'];
-
-        // Only remove if we have multiple words and first word is an article
-        if (count($words) > 1 && in_array(strtolower($words[0]), $commonArticles)) {
-            array_shift($words);
-        }
-
-        // Filter out very short words (≤ 2 characters) except for meaningful ones
-        $meaningfulShortWords = ['ai', 'io', 'it', 'is', 'if', 'or', 'no', 'so', 'go', 'do', 'be'];
-        $words = array_filter($words, function ($word) use ($meaningfulShortWords) {
-            return strlen($word) > 2 || in_array(strtolower($word), $meaningfulShortWords);
-        });
-
-        return implode(' ', $words) ?: $query; // Return original if nothing left
+        // As typed: "title author" is the most common search, and a prefix would look for it all in the title
+        return $query;
     }
 
     public function getName(): string

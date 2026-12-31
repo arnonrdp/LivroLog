@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Book;
 use App\Transformers\BookTransformer;
+use Illuminate\Support\Arr;
 
 class HybridBookSearchService
 {
@@ -34,18 +35,22 @@ class HybridBookSearchService
 
         // Step 1: Search local database
         $localResults = $this->searchLocalDatabase($query, $maxResults);
-        $localBooks = $transformer->transform($localResults, $includes);
+        $localBooks = $transformer->transform($localResults, [...$includes, 'language']);
 
         // Step 2: Search external APIs
         $externalResults = $this->multiSourceService->search($query, $options);
         $externalBooks = $externalResults['data'] ?? [];
 
-        // Step 3: Remove duplicates by ISBN and merge results
-        $combinedBooks = $this->mergeAndDeduplicateResults($localBooks, $externalBooks);
+        // Step 3: Remove duplicates and put the book that was asked for first
+        $combinedBooks = BookMatcher::rank($this->mergeAndDeduplicateResults($localBooks, $externalBooks), $query);
 
         // Step 4: Limit to requested maxResults (with minimum to show Amazon results)
         $effectiveLimit = max($maxResults, 30); // Ensure we show at least 30 results to display Amazon books
         $finalBooks = array_slice($combinedBooks, 0, $effectiveLimit);
+
+        if (! in_array('details', $includes)) {
+            $finalBooks = array_map(fn (array $book) => Arr::except($book, 'language'), $finalBooks);
+        }
 
         // Step 5: Enrich with Amazon purchase links
         $finalBooks = $this->amazonEnrichmentService->enrichBooksWithAmazonLinks($finalBooks, $options);
@@ -68,7 +73,18 @@ class HybridBookSearchService
                 ->orWhere('publisher', 'LIKE', "%{$query}%")
                 ->orWhere('google_id', 'LIKE', "%{$query}%")
               // Search in JSON industry_identifiers
-                ->orWhereJsonContains('industry_identifiers', $query);
+                ->orWhereJsonContains('industry_identifiers', $query)
+                ->orWhereIn('isbn', BookMatcher::isbnForms($query));
+
+            // "Torto arado Itamar": each word in the title or in the author
+            preg_match_all('/[\p{L}\p{N}]{3,}/u', $query, $words);
+            if ($words[0]) {
+                $q->orWhere(function ($all) use ($words) {
+                    foreach ($words[0] as $word) {
+                        $all->where(fn ($either) => $either->where('title', 'LIKE', "%{$word}%")->orWhere('authors', 'LIKE', "%{$word}%"));
+                    }
+                });
+            }
         });
 
         // Order by relevance: exact title matches first, then others
@@ -89,28 +105,19 @@ class HybridBookSearchService
      */
     private function mergeAndDeduplicateResults(array $localBooks, array $externalBooks): array
     {
-        $seenIdentifiers = [];
+        $seen = [];
         $combinedBooks = [];
 
-        // Add local books first (they have priority)
-        foreach ($localBooks as $book) {
-            $identifier = $this->createBookIdentifier($book);
+        // Local books first: they win over the same book from outside
+        foreach (['local' => $localBooks, 'external' => $externalBooks] as $source => $books) {
+            foreach ($books as $book) {
+                $identifiers = $this->bookIdentifiers($book);
 
-            if (! in_array($identifier, $seenIdentifiers)) {
-                $seenIdentifiers[] = $identifier;
-                $book['source'] = 'local';
-                $combinedBooks[] = $book;
-            }
-        }
+                if (! array_intersect($identifiers, $seen)) {
+                    $combinedBooks[] = [...$book, 'source' => $source];
+                }
 
-        // Add external books, skipping duplicates
-        foreach ($externalBooks as $book) {
-            $identifier = $this->createBookIdentifier($book);
-
-            if (! in_array($identifier, $seenIdentifiers)) {
-                $seenIdentifiers[] = $identifier;
-                $book['source'] = 'external';
-                $combinedBooks[] = $book;
+                array_push($seen, ...$identifiers);
             }
         }
 
@@ -118,66 +125,18 @@ class HybridBookSearchService
     }
 
     /**
-     * Create unique identifier for book deduplication
-     * Uses multiple strategies: ISBN, Google ID, and title+author combination
+     * Google lists one edition several times, each with its own id, so any code in common is enough.
+     * Only a book without codes is compared by title and author.
      */
-    private function createBookIdentifier(array $book): string
+    private function bookIdentifiers(array $book): array
     {
-        // Strategy 1: Use Google ID if available (most reliable for external books)
-        if (! empty($book['google_id'])) {
-            return 'google:'.$book['google_id'];
-        }
+        $isbn = BookMatcher::isbn13($book['isbn'] ?? null);
+        $identifiers = array_filter([
+            ! empty($book['google_id']) ? 'google:'.$book['google_id'] : null,
+            $isbn ? 'isbn:'.$isbn : null,
+        ]);
 
-        // Strategy 2: Use ISBN if available
-        $isbn = $this->extractPrimaryIsbn($book);
-        if ($isbn) {
-            return 'isbn:'.$isbn;
-        }
-
-        // Strategy 3: Use normalized title + first author
-        $normalizedTitle = $this->normalizeForComparison($book['title'] ?? '');
-        $firstAuthor = $this->extractFirstAuthor($book['authors'] ?? '');
-        $normalizedAuthor = $this->normalizeForComparison($firstAuthor);
-
-        return 'title_author:'.$normalizedTitle.'|'.$normalizedAuthor;
-    }
-
-    /**
-     * Extract primary ISBN for deduplication
-     */
-    private function extractPrimaryIsbn(array $book): ?string
-    {
-        // First try the main ISBN field
-        if (! empty($book['isbn'])) {
-            return $book['isbn'];
-        }
-
-        // Then try external API ISBN fields (isbn_13, isbn_10)
-        if (! empty($book['isbn_13'])) {
-            return $book['isbn_13'];
-        }
-
-        if (! empty($book['isbn_10'])) {
-            return $book['isbn_10'];
-        }
-
-        // Try to extract from industry_identifiers JSON (for local books)
-        if (! empty($book['industry_identifiers'])) {
-            $identifiers = is_string($book['industry_identifiers']) ?
-                json_decode($book['industry_identifiers'], true) :
-                $book['industry_identifiers'];
-
-            if (is_array($identifiers)) {
-                foreach ($identifiers as $identifier) {
-                    if (isset($identifier['identifier']) &&
-                        in_array($identifier['type'] ?? '', ['ISBN_13', 'ISBN_10'])) {
-                        return $identifier['identifier'];
-                    }
-                }
-            }
-        }
-
-        return null;
+        return $identifiers ?: ['title_author:'.BookMatcher::normalize($book['title'] ?? '').'|'.BookMatcher::normalize($book['authors'] ?? '')];
     }
 
     /**
@@ -218,27 +177,5 @@ class HybridBookSearchService
                 'cached_at' => now()->toISOString(),
             ],
         ];
-    }
-
-    /**
-     * Normalize string for comparison (remove special chars, lowercase, trim)
-     */
-    private function normalizeForComparison(string $text): string
-    {
-        // Remove special characters, convert to lowercase, remove extra spaces
-        $normalized = preg_replace('/[^\w\s]/', '', mb_strtolower(trim($text)));
-
-        return preg_replace('/\s+/', ' ', $normalized);
-    }
-
-    /**
-     * Extract first author from authors string
-     */
-    private function extractFirstAuthor(string $authors): string
-    {
-        // Split by common delimiters and get first author
-        $authorList = preg_split('/[,;&]/', $authors);
-
-        return trim($authorList[0] ?? '');
     }
 }

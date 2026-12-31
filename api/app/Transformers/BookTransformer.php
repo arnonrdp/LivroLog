@@ -80,6 +80,11 @@ class BookTransformer
             $fields = array_merge($fields, self::DETAIL_FIELDS);
         }
 
+        // Internal: the search ranks by language, which is not in the basic response
+        if (in_array('language', $includes)) {
+            $fields[] = 'language';
+        }
+
         $result = [];
 
         // Convert to array if it's an object
