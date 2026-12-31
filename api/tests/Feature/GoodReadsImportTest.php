@@ -158,6 +158,19 @@ class GoodReadsImportTest extends TestCase
         $this->assertCount(2, $this->user->books);
     }
 
+    #[DataProvider('halfStars')]
+    public function test_half_stars_are_rounded_down_but_never_to_nothing(string $csv, int $rating): void
+    {
+        $this->import($this->row(['My Rating' => $csv]));
+
+        $this->assertSame($rating, Review::sole()->rating);
+    }
+
+    public static function halfStars(): array
+    {
+        return [['0.5', 1], ['1.0', 1], ['2.5', 2], ['4.5', 4], ['5.0', 5]];
+    }
+
     public function test_import_never_overwrites_shelf_or_review(): void
     {
         $this->user->books()->attach($this->book->id, ['added_at' => now(), 'read_at' => '2020-01-02', 'reading_status' => 'abandoned']);

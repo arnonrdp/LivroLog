@@ -103,7 +103,9 @@ class GoodReadsImportService
      */
     private function importReview(User $user, Book $book, array $row): void
     {
-        $rating = (int) ($row['My Rating'] ?? 0);
+        $stars = (float) ($row['My Rating'] ?? 0);
+        // Whole stars only: Skoob's 4.5 becomes 4, but its lowest rating, 0.5, is still a rating
+        $rating = $stars > 0 ? max(1, (int) $stars) : 0;
 
         if ($rating < 1 || $rating > 5) {
             return;
