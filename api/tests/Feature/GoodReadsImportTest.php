@@ -2,19 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ImportGoodReadsBooks;
 use App\Models\Book;
+use App\Models\GoodReadsImport;
 use App\Models\Review;
 use App\Models\User;
+use App\Services\Amazon\AmazonProviderFactory;
+use App\Services\GoodReadsImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
+use Tests\Traits\MocksAmazonApi;
 
 class GoodReadsImportTest extends TestCase
 {
-    use RefreshDatabase;
+    use MocksAmazonApi, RefreshDatabase;
 
     private const HEADERS = ['Title', 'Author', 'ISBN', 'ISBN13', 'My Rating', 'Date Read', 'Exclusive Shelf', 'My Review', 'Spoiler'];
 
@@ -48,6 +55,18 @@ class GoodReadsImportTest extends TestCase
 
     private function import(array ...$rows): TestResponse
     {
+        return $this->upload($this->csv(...$rows))->assertAccepted();
+    }
+
+    private function upload(string $csv): TestResponse
+    {
+        return $this->post('/user/goodreads-imports', [
+            'file' => UploadedFile::fake()->createWithContent('goodreads_library_export.csv', $csv),
+        ], ['Accept' => 'application/json']);
+    }
+
+    private function csv(array ...$rows): string
+    {
         $handle = fopen('php://temp', 'r+');
         fputcsv($handle, self::HEADERS, escape: '');
         foreach ($rows as $row) {
@@ -55,9 +74,7 @@ class GoodReadsImportTest extends TestCase
         }
         rewind($handle);
 
-        return $this->post('/user/goodreads-imports', [
-            'file' => UploadedFile::fake()->createWithContent('goodreads_library_export.csv', stream_get_contents($handle)),
-        ], ['Accept' => 'application/json'])->assertSuccessful();
+        return stream_get_contents($handle);
     }
 
     #[DataProvider('shelves')]
@@ -156,5 +173,118 @@ class GoodReadsImportTest extends TestCase
         $this->getJson("/user/books/{$this->book->id}")->assertOk()->assertJsonCount(0, 'reviews');
         $this->getJson("/users/{$this->user->id}/books/{$this->book->id}")->assertOk()->assertJsonCount(0, 'reviews');
         $this->getJson("/books/{$this->book->id}?with=reviews")->assertOk()->assertJsonCount(0, 'reviews');
+    }
+
+    public function test_big_file_is_queued_and_imported_in_small_batches(): void
+    {
+        Queue::fake();
+        $books = Book::factory()->count(ImportGoodReadsBooks::BATCH_SIZE + 5)->create();
+        $rows = $books->map(fn (Book $book) => $this->row(['Title' => $book->title, 'ISBN13' => $book->isbn]))->all();
+
+        $this->import(...$rows)->assertJsonPath('import.total', 25)->assertJsonPath('import.processed', 0)->assertJsonMissingPath('import.rows');
+        $this->assertCount(0, $this->user->books);
+
+        $importer = app(GoodReadsImportService::class);
+        Queue::pushed(ImportGoodReadsBooks::class)->sole()->handle($importer);
+
+        $this->getJson('/user/goodreads-imports/latest')
+            ->assertJsonPath('import.processed', 20)->assertJsonPath('import.imported', 20)->assertJsonPath('import.active', true);
+
+        Queue::pushed(ImportGoodReadsBooks::class)->last()->handle($importer);
+
+        $this->getJson('/user/goodreads-imports/latest')
+            ->assertJsonPath('import.processed', 25)->assertJsonPath('import.imported', 25)->assertJsonPath('import.active', false);
+        Queue::assertPushedTimes(ImportGoodReadsBooks::class, 2);
+        $this->assertSame(25, $this->user->books()->count());
+        $this->assertNull(GoodReadsImport::sole()->rows);
+    }
+
+    public function test_batch_ends_early_when_amazon_is_slow(): void
+    {
+        Queue::fake();
+        $this->import($this->row(), $this->row(), $this->row());
+
+        $this->mock(GoodReadsImportService::class)->shouldReceive('importRow')->andReturnUsing(function () {
+            $this->travel(25)->seconds();
+
+            return GoodReadsImportService::IMPORTED;
+        });
+        Queue::pushed(ImportGoodReadsBooks::class)->sole()->handle(app(GoodReadsImportService::class));
+
+        $this->assertSame(1, GoodReadsImport::sole()->processed);
+        Queue::assertPushedTimes(ImportGoodReadsBooks::class, 2);
+    }
+
+    public function test_row_that_kills_the_job_is_counted_as_failed_and_the_import_goes_on(): void
+    {
+        Queue::fake();
+        $this->import($this->row(['Title' => 'Trava']), $this->row());
+
+        $job = Queue::pushed(ImportGoodReadsBooks::class)->sole();
+        $job->failed(new \RuntimeException('timed out'));
+        Queue::pushed(ImportGoodReadsBooks::class)->last()->handle(app(GoodReadsImportService::class));
+
+        $import = GoodReadsImport::sole();
+        $this->assertSame([2, 1, 1], [$import->processed, $import->imported, $import->failed]);
+    }
+
+    public function test_only_one_import_runs_at_a_time_unless_it_is_dead(): void
+    {
+        Queue::fake();
+        $id = $this->import($this->row())->json('import.id');
+
+        $this->upload($this->csv($this->row()))->assertConflict()->assertJsonPath('import.id', $id);
+
+        $this->travel(2)->hours();
+        $this->import($this->row());
+    }
+
+    public function test_progress_is_private_to_each_reader(): void
+    {
+        $this->import($this->row());
+
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->getJson('/user/goodreads-imports/latest')->assertOk()->assertExactJson(['import' => null]);
+    }
+
+    public function test_unknown_book_comes_from_amazon_without_duplicating_one_we_have(): void
+    {
+        Http::fake();
+        config(['services.amazon.creators_api.enabled' => false]);
+        $existing = Book::factory()->create(['title' => 'Edição de bolso', 'isbn' => '9780451524935']);
+        $this->mockAmazonProvider([$this->getDefaultMockBooks()[1]]);
+
+        $this->import($this->row(['Title' => 'Nineteen Eighty-Four', 'Author' => 'Orwell, George', 'ISBN13' => '', 'ISBN' => '']));
+
+        $this->assertSame($existing->id, $this->user->books()->sole()->id);
+
+        $this->mockAmazonProvider([$this->getDefaultMockBooks()[0]]);
+        $this->app->forgetInstance(AmazonProviderFactory::class); // singleton holding the first mock
+
+        $this->import($this->row(['Title' => 'The Fellowship of the Ring', 'Author' => 'Tolkien', 'ISBN13' => '', 'ISBN' => '']));
+
+        $this->assertDatabaseHas('books', ['isbn' => '9788595084742']);
+        $this->assertSame(2, $this->user->books()->count());
+    }
+
+    public function test_bom_windows_charset_short_and_blank_lines_are_accepted(): void
+    {
+        $this->book->update(['title' => 'Memórias Póstumas', 'isbn' => null]);
+
+        $this->upload("\xEF\xBB\xBFTitle,Author,Exclusive Shelf\n\nMemórias Póstumas,Machado de Assis\n")->assertAccepted();
+        $this->assertSame('want_to_read', $this->user->books()->sole()->pivot->reading_status);
+
+        $this->user->books()->detach();
+
+        $this->upload(mb_convert_encoding("Title,Author,Exclusive Shelf\nMemórias Póstumas,Machado de Assis,read\n", 'Windows-1252', 'UTF-8'))->assertAccepted();
+        $this->assertSame('read', $this->user->books()->sole()->pivot->reading_status);
+    }
+
+    public function test_file_without_the_required_columns_is_refused(): void
+    {
+        $this->upload("Nome,Autor\nDom Casmurro,Machado\n")->assertUnprocessable();
+
+        $this->assertDatabaseCount('goodreads_imports', 0);
     }
 }

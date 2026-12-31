@@ -1,0 +1,85 @@
+import type { GoodReadsImport } from '@/models'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mockAxios = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+vi.mock('@/utils/axios', () => ({ default: mockAxios }))
+vi.mock('@/locales', () => ({ i18n: { global: { t: (key: string) => key } } }))
+
+const saved = vi.hoisted(() => new Map<string, unknown>())
+vi.mock('quasar', () => ({
+  Notify: { create: vi.fn() },
+  LocalStorage: {
+    getItem: (key: string) => saved.get(key) ?? null,
+    set: (key: string, value: unknown) => saved.set(key, value),
+    remove: (key: string) => saved.delete(key)
+  }
+}))
+
+const getUserBooks = vi.hoisted(() => vi.fn())
+vi.mock('../userbook', () => ({ useUserBookStore: () => ({ getUserBooks }) }))
+
+import { useGoodReadsImportStore } from '../goodreadsimport'
+
+function progress(processed: number, id = 7): GoodReadsImport {
+  return { id, total: 40, processed, imported: processed, skipped: 0, failed: 0, active: processed < 40 }
+}
+
+describe('GoodReads import store', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    saved.clear()
+    vi.clearAllMocks()
+    setActivePinia(createPinia())
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('polls until the import ends, then reloads the shelf once', async () => {
+    mockAxios.post.mockResolvedValue({ data: { import: progress(0) } })
+    mockAxios.get.mockResolvedValueOnce({ data: { import: progress(20) } }).mockResolvedValue({ data: { import: progress(40) } })
+    const store = useGoodReadsImportStore()
+
+    await store.postGoodReadsImports(new File([''], 'a.csv'))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(store.current?.processed).toBe(20)
+    expect(getUserBooks).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(store.current?.active).toBe(false)
+    expect(mockAxios.get).toHaveBeenCalledTimes(2)
+    expect(getUserBooks).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows the import already running when the API answers 409', async () => {
+    mockAxios.post.mockRejectedValue({ response: { status: 409, data: { import: progress(10, 3) } } })
+    const store = useGoodReadsImportStore()
+
+    await store.postGoodReadsImports(new File([''], 'a.csv'))
+
+    expect(store.current?.id).toBe(3)
+  })
+
+  it('announces an import that ended while the tab was closed, but not an old one', async () => {
+    mockAxios.get.mockResolvedValue({ data: { import: progress(40) } })
+    const store = useGoodReadsImportStore()
+
+    await store.getGoodReadsImportsLatest()
+    expect(store.current).toBeNull()
+
+    saved.set('goodreadsImportId', 7)
+    await store.resume()
+    expect(store.current?.imported).toBe(40)
+    expect(getUserBooks).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps polling after a network error and stops when signed out', async () => {
+    mockAxios.post.mockResolvedValue({ data: { import: progress(0) } })
+    mockAxios.get.mockRejectedValueOnce(new Error('offline')).mockRejectedValue({ response: { status: 401 } })
+    const store = useGoodReadsImportStore()
+
+    await store.postGoodReadsImports(new File([''], 'a.csv'))
+    await vi.advanceTimersByTimeAsync(30000)
+
+    expect(mockAxios.get).toHaveBeenCalledTimes(2)
+  })
+})

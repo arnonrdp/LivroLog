@@ -32,7 +32,6 @@
           reorderable
           :shelf-texture="userStore.me.shelf_texture"
           :show-tag-dots="sortKey === 'tags'"
-          @import-completed="onImportCompleted"
           @reorder="onReorder"
         />
       </q-tab-panel>
@@ -53,7 +52,7 @@ import ReadingStats from '@/components/profile/ReadingStats.vue'
 import ShareButtons from '@/components/share/ShareButtons.vue'
 import FollowRequestsIndicator from '@/components/social/FollowRequestsIndicator.vue'
 import type { Tag } from '@/models'
-import { useTagStore, useUserBookStore, useUserStore } from '@/stores'
+import { useGoodReadsImportStore, useTagStore, useUserBookStore, useUserStore } from '@/stores'
 import { sortBooks } from '@/utils'
 import { LocalStorage } from 'quasar'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -61,6 +60,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 const userStore = useUserStore()
 const userBookStore = useUserBookStore()
 const tagStore = useTagStore()
+const goodReadsImportStore = useGoodReadsImportStore()
 
 // The chosen sort survives reloads; the custom order itself lives in the API (pivot.position)
 const savedSort = LocalStorage.getItem<{ key: string; dir: string }>('shelfSort')
@@ -129,6 +129,7 @@ watch([sortKey, ascDesc], ([key, dir]) => LocalStorage.set('shelfSort', { key, d
 onMounted(() => {
   userBookStore.getUserBooks()
   tagStore.getTags()
+  goodReadsImportStore.resume()
 })
 
 function onSort(label: string | number) {
@@ -155,9 +156,5 @@ function onReorder(fromId: string, toId: string) {
   sortKey.value = 'custom'
   ascDesc.value = 'asc'
   userBookStore.putUserBooksOrder(ids)
-}
-
-function onImportCompleted() {
-  userBookStore.getUserBooks()
 }
 </script>

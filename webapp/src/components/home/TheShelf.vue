@@ -50,7 +50,7 @@
   <BookDialog v-model="showBookDialog" :book-id="selectedBookId" :user-identifier="props.userIdentifier" />
 
   <!-- GoodReads Import Dialog -->
-  <GoodReadsImportDialog v-model="showImportDialog" @import-completed="onImportCompleted" />
+  <GoodReadsImportDialog v-model="showImportDialog" />
 </template>
 
 <script setup lang="ts">
@@ -73,7 +73,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'import-completed': []
   reorder: [fromId: string, toId: string]
 }>()
 
@@ -176,10 +175,6 @@ function endTouchDrag() {
 
 function handleImport() {
   showImportDialog.value = true
-}
-
-function onImportCompleted() {
-  emit('import-completed')
 }
 
 // Extended book type with tags

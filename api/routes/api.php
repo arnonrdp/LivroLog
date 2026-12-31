@@ -137,6 +137,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // GoodReads Import
     Route::post('/user/goodreads-imports', [GoodReadsImportController::class, 'store']);
+    Route::get('/user/goodreads-imports/latest', [GoodReadsImportController::class, 'latest']);
 
     // Follow system
     Route::post('/users/{user}/follow', [FollowController::class, 'follow']);

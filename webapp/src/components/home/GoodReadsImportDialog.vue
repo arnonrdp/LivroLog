@@ -1,6 +1,6 @@
 <template>
   <q-dialog v-model="isOpen">
-    <q-card style="min-width: 500px">
+    <q-card style="max-width: 95vw; width: 500px">
       <q-card-section class="row items-center q-pb-none">
         <div class="text-h6">{{ $t('import-goodreads-title') }}</div>
         <q-space />
@@ -9,7 +9,7 @@
 
       <q-card-section>
         <!-- Instructions -->
-        <div v-if="!importCompleted" class="q-mb-md">
+        <div v-if="!current" class="q-mb-md">
           <p class="text-body2 q-mb-sm">{{ $t('import-goodreads-instructions') }}</p>
 
           <!-- Step-by-step with visual guide -->
@@ -58,7 +58,7 @@
         </div>
 
         <!-- File Upload -->
-        <div v-if="!importCompleted">
+        <div v-if="!current">
           <q-file
             v-model="selectedFile"
             accept=".csv"
@@ -77,12 +77,20 @@
           <q-btn
             class="q-mt-md full-width"
             color="primary"
-            :disable="!selectedFile || isUploading"
+            :disable="!selectedFile || importStore.isLoading"
             :label="$t('start-import')"
-            :loading="isUploading"
+            :loading="importStore.isLoading"
             unelevated
             @click="startImport"
           />
+        </div>
+
+        <!-- Import Progress -->
+        <div v-else-if="current.active" aria-live="polite" class="q-pa-md text-center">
+          <div class="text-h6 q-mb-md">{{ $t('import-in-progress') }}</div>
+          <q-linear-progress :aria-label="$t('import-in-progress')" color="primary" rounded size="12px" :value="current.processed / current.total" />
+          <div class="q-mt-sm">{{ $t('import-progress', { processed: current.processed, total: current.total }) }}</div>
+          <p class="q-mt-md text-body2 text-grey-7">{{ $t('import-keeps-running') }}</p>
         </div>
 
         <!-- Import Results -->
@@ -101,31 +109,31 @@
                   </q-item-section>
                   <q-item-section>
                     <q-item-label>{{ $t('imported-books') }}</q-item-label>
-                    <q-item-label caption>{{ importedBooks }} {{ $t('books') }}</q-item-label>
+                    <q-item-label caption>{{ current.imported }} {{ $t('books') }}</q-item-label>
                   </q-item-section>
                 </q-item>
-                <q-item v-if="skippedBooks > 0">
+                <q-item v-if="current.skipped > 0">
                   <q-item-section avatar>
                     <q-icon color="warning" name="info" />
                   </q-item-section>
                   <q-item-section>
                     <q-item-label>{{ $t('skipped-books') }}</q-item-label>
-                    <q-item-label caption>{{ skippedBooks }} {{ $t('already-in-library') }}</q-item-label>
+                    <q-item-label caption>{{ current.skipped }} {{ $t('already-in-library') }}</q-item-label>
                   </q-item-section>
                 </q-item>
-                <q-item v-if="failedBooks > 0">
+                <q-item v-if="current.failed > 0">
                   <q-item-section avatar>
                     <q-icon color="negative" name="error" />
                   </q-item-section>
                   <q-item-section>
                     <q-item-label>{{ $t('failed-books') }}</q-item-label>
-                    <q-item-label caption>{{ failedBooks }} {{ $t('could-not-import') }}</q-item-label>
+                    <q-item-label caption>{{ current.failed }} {{ $t('could-not-import') }}</q-item-label>
                   </q-item-section>
                 </q-item>
               </q-list>
             </div>
 
-            <q-btn class="q-mt-md" color="primary" :label="$t('close')" unelevated @click="closeAndRefresh" />
+            <q-btn class="q-mt-md" color="primary" :label="$t('close')" unelevated @click="isOpen = false" />
           </div>
         </div>
       </q-card-section>
@@ -134,7 +142,7 @@
 </template>
 
 <script setup lang="ts">
-import api from '@/utils/axios'
+import { useGoodReadsImportStore } from '@/stores'
 import { useQuasar } from 'quasar'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -145,28 +153,26 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  'import-completed': []
 }>()
 
 const $q = useQuasar()
 const { t } = useI18n()
+const importStore = useGoodReadsImportStore()
 
+const selectedFile = ref<File | null>(null)
+
+const current = computed(() => importStore.current)
 const isOpen = computed({
   get: () => props.modelValue,
   set: (value) => emit('update:modelValue', value)
 })
 
-const selectedFile = ref<File | null>(null)
-const isUploading = ref(false)
-const importCompleted = ref(false)
-const totalBooks = ref(0)
-const importedBooks = ref(0)
-const skippedBooks = ref(0)
-const failedBooks = ref(0)
-
-watch(isOpen, (newValue) => {
-  if (!newValue) {
-    resetDialog()
+watch(isOpen, (open) => {
+  if (open) {
+    importStore.getGoodReadsImportsLatest()
+  } else {
+    selectedFile.value = null
+    importStore.dismiss()
   }
 })
 
@@ -179,60 +185,7 @@ function onFileRejected() {
 }
 
 function startImport() {
-  if (!selectedFile.value) return
-
-  isUploading.value = true
-
-  const formData = new FormData()
-  formData.append('file', selectedFile.value)
-
-  api
-    .post('/user/goodreads-imports', formData)
-    .then((response) => {
-      const stats = response.data.stats
-
-      importCompleted.value = true
-      totalBooks.value = stats.total
-      importedBooks.value = stats.imported
-      skippedBooks.value = stats.skipped
-      failedBooks.value = stats.failed
-
-      $q.notify({
-        type: 'positive',
-        message: t('import-completed'),
-        position: 'top'
-      })
-    })
-    .catch((error) => {
-      console.error('Import error:', error)
-
-      const errorMessage = error.response?.data?.error || error.response?.data?.message || t('import-error')
-
-      $q.notify({
-        type: 'negative',
-        message: errorMessage,
-        position: 'top'
-      })
-    })
-    .finally(() => {
-      isUploading.value = false
-    })
-}
-
-function closeAndRefresh() {
-  isOpen.value = false
-  // Notify parent to refresh shelf data reactively
-  emit('import-completed')
-}
-
-function resetDialog() {
-  selectedFile.value = null
-  isUploading.value = false
-  importCompleted.value = false
-  totalBooks.value = 0
-  importedBooks.value = 0
-  skippedBooks.value = 0
-  failedBooks.value = 0
+  if (selectedFile.value) importStore.postGoodReadsImports(selectedFile.value)
 }
 
 function openGoodReadsExport() {

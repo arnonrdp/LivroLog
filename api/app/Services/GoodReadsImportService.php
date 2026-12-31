@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\Book;
 use App\Models\Review;
 use App\Models\User;
-use App\Services\Providers\AmazonBooksProvider;
+use App\Services\Amazon\AmazonProviderFactory;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -18,7 +18,7 @@ class GoodReadsImportService
 
     public const FAILED = 'failed';
 
-    public function __construct(private AmazonBooksProvider $amazonProvider) {}
+    public function __construct(private AmazonProviderFactory $amazon) {}
 
     /**
      * Import one CSV row. Never changes what is already on the shelf or in a review.
@@ -146,9 +146,10 @@ class GoodReadsImportService
             return $book;
         }
 
-        // Search on Amazon PA-API
+        // Search on whichever Amazon API is configured
         $searchQuery = $isbn !== '' ? $isbn : "{$title} {$author}";
-        $searchResult = $this->amazonProvider->search($searchQuery, ['region' => 'BR']);
+        // One page: only the first result is used
+        $searchResult = $this->amazon->create()->search($searchQuery, ['region' => 'BR', 'pages' => 1]);
 
         if (! $searchResult['success'] || empty($searchResult['books'])) {
             Log::warning('Book not found on Amazon', [
@@ -162,6 +163,15 @@ class GoodReadsImportService
 
         // Get first result
         $amazonBook = $searchResult['books'][0];
+        $isbn = $amazonBook['isbn'] ?? ($isbn ?: null);
+
+        // Amazon's title or ISBN often differs from the CSV's, so the book may be here after all
+        $book = Book::where('amazon_asin', $amazonBook['amazon_asin'])->whereNotNull('amazon_asin')->first()
+            ?? Book::where('isbn', $isbn)->whereNotNull('isbn')->first();
+
+        if ($book) {
+            return $book;
+        }
 
         // Create book from Amazon data
         $book = Book::create([
@@ -169,7 +179,7 @@ class GoodReadsImportService
             'title' => $amazonBook['title'],
             'subtitle' => $amazonBook['subtitle'],
             'authors' => $amazonBook['authors'],
-            'isbn' => $amazonBook['isbn'] ?? ($isbn ?: null),
+            'isbn' => $isbn,
             'thumbnail' => $amazonBook['thumbnail'],
             'description' => $amazonBook['description'],
             'publisher' => $amazonBook['publisher'],
@@ -186,7 +196,7 @@ class GoodReadsImportService
             'enriched_at' => now(),
         ]);
 
-        Log::info('Created book from Amazon PA-API', [
+        Log::info('Created book from Amazon', [
             'book_id' => $book->id,
             'title' => $book->title,
             'asin' => $book->amazon_asin,
