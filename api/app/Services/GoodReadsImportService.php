@@ -6,9 +6,9 @@ use App\Models\Book;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\Amazon\AmazonProviderFactory;
+use App\Services\Providers\GoogleBooksProvider;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 class GoodReadsImportService
 {
@@ -18,7 +18,7 @@ class GoodReadsImportService
 
     public const FAILED = 'failed';
 
-    public function __construct(private AmazonProviderFactory $amazon) {}
+    public function __construct(private AmazonProviderFactory $amazon, private GoogleBooksProvider $google) {}
 
     /**
      * Import one CSV row. Never changes what is already on the shelf or in a review.
@@ -32,11 +32,7 @@ class GoodReadsImportService
         }
 
         try {
-            $book = $this->findOrCreateBook($title, trim($row['Author'] ?? ''), $this->isbn($row));
-
-            if (! $book) {
-                return self::FAILED;
-            }
+            $book = $this->findOrCreateBook($title, trim($row['Author'] ?? ''), $this->isbn($row), $row);
 
             $alreadyOnShelf = $user->books()->where('books.id', $book->id)->exists();
 
@@ -125,9 +121,9 @@ class GoodReadsImportService
     }
 
     /**
-     * Find existing book or create from Amazon
+     * The book from our catalogue, from the book APIs or, when nobody knows it, from the row itself
      */
-    private function findOrCreateBook(string $title, string $author, string $isbn): ?Book
+    private function findOrCreateBook(string $title, string $author, string $isbn, array $row): Book
     {
         // Try finding by ISBN
         if ($isbn !== '') {
@@ -146,62 +142,105 @@ class GoodReadsImportService
             return $book;
         }
 
-        // Search on whichever Amazon API is configured
-        $searchQuery = $isbn !== '' ? $isbn : "{$title} {$author}";
-        // One page: only the first result is used
-        $searchResult = $this->amazon->create()->search($searchQuery, ['region' => 'BR', 'pages' => 1]);
+        $found = $this->searchApis($title, $author, $isbn);
 
-        if (! $searchResult['success'] || empty($searchResult['books'])) {
-            Log::warning('Book not found on Amazon', [
-                'title' => $title,
-                'author' => $author,
-                'isbn' => $isbn,
-            ]);
+        return $found ? $this->bookFromApi($found) : $this->bookFromRow($title, $author, $isbn, $row);
+    }
 
+    /**
+     * Ask each API by ISBN and then by title and author, until one has the right book
+     */
+    private function searchApis(string $title, string $author, string $isbn): ?array
+    {
+        // The notes GoodReads adds to titles, like "(Duna, #1)", are not part of any title
+        $plainTitle = trim(preg_replace('/\s*\([^)]*\)/u', '', $title)) ?: $title;
+
+        $searches = [[trim("{$plainTitle} {$author}"), ['title' => $plainTitle, 'author' => $author]]];
+
+        if (BookMatcher::isbn13($isbn)) {
+            array_unshift($searches, [$isbn, []]);
+        }
+
+        foreach ([$this->amazon->create(), $this->google] as $api) {
+            foreach ($searches as [$query, $options]) {
+                $result = $api->search($query, ['region' => 'BR', 'pages' => 1, ...$options]);
+                $match = BookMatcher::best($result['books'], $title, $author, $isbn);
+
+                if ($match) {
+                    return $match;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function bookFromApi(array $found): Book
+    {
+        $isbn = BookMatcher::isbn13($found['isbn_13'] ?? null) ?? BookMatcher::isbn13($found['isbn'] ?? null);
+        $asin = $found['amazon_asin'] ?? null;
+        $googleId = $found['google_id'] ?? null;
+
+        // The API's title or ISBN often differs from the CSV's, so the book may be here after all
+        $book = Book::whereIn('isbn', BookMatcher::isbnForms($isbn))
+            ->when($asin, fn ($query) => $query->orWhere('amazon_asin', $asin))
+            ->when($googleId, fn ($query) => $query->orWhere('google_id', $googleId))
+            ->first();
+
+        return $book ?? $this->createBook([
+            ...array_intersect_key($found, array_flip(['title', 'subtitle', 'authors', 'thumbnail', 'description', 'publisher', 'page_count', 'categories', 'maturity_rating'])),
+            'isbn' => $isbn,
+            'google_id' => $googleId,
+            'published_date' => $this->publishedDate($found['published_date'] ?? null),
+            'language' => BookMatcher::languageCode($found['language'] ?? null),
+            'info_quality' => 'complete',
+            'enriched_at' => now(),
+            ...($asin ? ['amazon_asin' => $asin, 'asin_status' => 'completed', 'asin_processed_at' => now()] : []),
+        ]);
+    }
+
+    private function bookFromRow(string $title, string $author, string $isbn, array $row): Book
+    {
+        $forms = BookMatcher::isbnForms($isbn);
+        $pages = (int) ($row['Number of Pages'] ?? 0);
+
+        return $this->createBook([
+            'title' => $title,
+            'subtitle' => trim($row['Subtitle'] ?? ''),
+            'authors' => $author,
+            // A number that is already on another book is a mistake in the file
+            'isbn' => $forms && Book::whereIn('isbn', $forms)->doesntExist() ? $forms[0] : null,
+            'publisher' => trim($row['Publisher'] ?? ''),
+            'published_date' => $this->publishedDate(trim($row['Year Published'] ?? '') ?: trim($row['Original Publication Year'] ?? '')),
+            'page_count' => $pages > 0 && $pages < 100000 ? $pages : null,
+        ]);
+    }
+
+    private function createBook(array $data): Book
+    {
+        foreach (['title', 'subtitle', 'authors', 'publisher'] as $field) {
+            $data[$field] = isset($data[$field]) ? mb_substr($data[$field], 0, 255) : null;
+        }
+
+        // Empty values are left to the column defaults
+        $book = Book::create(array_filter($data, fn (mixed $value) => $value !== null && $value !== ''));
+
+        Log::info('Created book from an import', ['book_id' => $book->id, 'title' => $book->title, 'isbn' => $book->isbn]);
+
+        return $book->refresh();
+    }
+
+    /**
+     * "2019", "2019-05" or a full date; a year alone is kept as January 1st, like in the rest of the catalogue
+     */
+    private function publishedDate(?string $date): ?string
+    {
+        if (! preg_match('/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/', (string) $date, $m)) {
             return null;
         }
 
-        // Get first result
-        $amazonBook = $searchResult['books'][0];
-        $isbn = $amazonBook['isbn'] ?? ($isbn ?: null);
+        [$year, $month, $day] = [(int) $m[1], (int) ($m[2] ?? 1), (int) ($m[3] ?? 1)];
 
-        // Amazon's title or ISBN often differs from the CSV's, so the book may be here after all
-        $book = Book::where('amazon_asin', $amazonBook['amazon_asin'])->whereNotNull('amazon_asin')->first()
-            ?? Book::where('isbn', $isbn)->whereNotNull('isbn')->first();
-
-        if ($book) {
-            return $book;
-        }
-
-        // Create book from Amazon data
-        $book = Book::create([
-            'id' => 'B-'.strtoupper(Str::random(4)).'-'.strtoupper(Str::random(5)),
-            'title' => $amazonBook['title'],
-            'subtitle' => $amazonBook['subtitle'],
-            'authors' => $amazonBook['authors'],
-            'isbn' => $isbn,
-            'thumbnail' => $amazonBook['thumbnail'],
-            'description' => $amazonBook['description'],
-            'publisher' => $amazonBook['publisher'],
-            'published_date' => $amazonBook['published_date'],
-            'page_count' => $amazonBook['page_count'],
-            'language' => $amazonBook['language'] ?? 'pt',
-            'maturity_rating' => $amazonBook['maturity_rating'],
-            'info_link' => $amazonBook['info_link'],
-            'preview_link' => $amazonBook['preview_link'],
-            'amazon_asin' => $amazonBook['amazon_asin'],
-            'asin_status' => 'completed',
-            'asin_processed_at' => now(),
-            'info_quality' => 'complete',
-            'enriched_at' => now(),
-        ]);
-
-        Log::info('Created book from Amazon', [
-            'book_id' => $book->id,
-            'title' => $book->title,
-            'asin' => $book->amazon_asin,
-        ]);
-
-        return $book;
+        return $year >= 1000 && $year <= now()->year + 1 && checkdate($month, $day, $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
     }
 }

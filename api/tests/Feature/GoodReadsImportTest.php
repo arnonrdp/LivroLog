@@ -7,9 +7,10 @@ use App\Models\Book;
 use App\Models\GoodReadsImport;
 use App\Models\Review;
 use App\Models\User;
-use App\Services\Amazon\AmazonProviderFactory;
 use App\Services\GoodReadsImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -23,7 +24,7 @@ class GoodReadsImportTest extends TestCase
 {
     use MocksAmazonApi, RefreshDatabase;
 
-    private const HEADERS = ['Title', 'Author', 'ISBN', 'ISBN13', 'My Rating', 'Date Read', 'Exclusive Shelf', 'My Review', 'Spoiler'];
+    private const HEADERS = ['Title', 'Author', 'ISBN', 'ISBN13', 'My Rating', 'Date Read', 'Exclusive Shelf', 'My Review', 'Spoiler', 'Subtitle', 'Publisher', 'Number of Pages', 'Year Published'];
 
     private User $user;
 
@@ -37,6 +38,31 @@ class GoodReadsImportTest extends TestCase
         $this->book = Book::factory()->create(['title' => 'Dom Casmurro', 'authors' => 'Machado de Assis', 'isbn' => '9788535910667']);
 
         Sanctum::actingAs($this->user);
+
+        config(['services.amazon.creators_api.enabled' => false, 'services.amazon.pa_api_key' => null]);
+        $this->fakeGoogle([]);
+    }
+
+    /**
+     * What Google Books answers to a query that contains each key
+     */
+    private function fakeGoogle(array $answers): void
+    {
+        Http::swap(new HttpFactory);
+        Http::fake(function (Request $request) use ($answers) {
+            foreach ($answers as $query => $volumes) {
+                if (str_contains($request['q'] ?? '', $query)) {
+                    return Http::response(['items' => array_map(fn (array $volume, int $i) => ['id' => "google{$i}", 'volumeInfo' => $volume], $volumes, array_keys($volumes))]);
+                }
+            }
+
+            return Http::response(['totalItems' => 0]);
+        });
+    }
+
+    private function volume(string $title, string $author, string $isbn, string $language = 'pt-BR', array $more = []): array
+    {
+        return ['title' => $title, 'authors' => [$author], 'language' => $language, 'industryIdentifiers' => [['type' => 'ISBN_13', 'identifier' => $isbn]], ...$more];
     }
 
     private function row(array $overrides = []): array
@@ -251,22 +277,66 @@ class GoodReadsImportTest extends TestCase
 
     public function test_unknown_book_comes_from_amazon_without_duplicating_one_we_have(): void
     {
-        Http::fake();
-        config(['services.amazon.creators_api.enabled' => false]);
-        $existing = Book::factory()->create(['title' => 'Edição de bolso', 'isbn' => '9780451524935']);
-        $this->mockAmazonProvider([$this->getDefaultMockBooks()[1]]);
+        $existing = Book::factory()->create(['title' => 'Edição de bolso', 'isbn' => '0451524934']);
+        $this->mockAmazonProvider($this->getDefaultMockBooks());
 
-        $this->import($this->row(['Title' => 'Nineteen Eighty-Four', 'Author' => 'Orwell, George', 'ISBN13' => '', 'ISBN' => '']));
+        $this->import($this->row(['Title' => '1984', 'Author' => 'Orwell, George', 'ISBN13' => '', 'ISBN' => '']));
 
         $this->assertSame($existing->id, $this->user->books()->sole()->id);
 
-        $this->mockAmazonProvider([$this->getDefaultMockBooks()[0]]);
-        $this->app->forgetInstance(AmazonProviderFactory::class); // singleton holding the first mock
+        $this->import($this->row(['Title' => 'O Senhor dos Anéis: A Sociedade do Anel (O Senhor dos Anéis, #1)', 'Author' => 'J.R.R. Tolkien', 'ISBN13' => '', 'ISBN' => '']));
 
-        $this->import($this->row(['Title' => 'The Fellowship of the Ring', 'Author' => 'Tolkien', 'ISBN13' => '', 'ISBN' => '']));
-
-        $this->assertDatabaseHas('books', ['isbn' => '9788595084742']);
+        $book = Book::where('isbn', '9788595084742')->sole();
+        $this->assertSame(['HarperCollins', 'pt-BR', '2019-11-25', 'B08N5WRWNW'], [$book->publisher, $book->language, $book->published_date->format('Y-m-d'), $book->amazon_asin]);
         $this->assertSame(2, $this->user->books()->count());
+    }
+
+    public function test_first_result_is_not_taken_when_it_is_another_book(): void
+    {
+        $this->fakeGoogle(['Vidas secas' => [
+            $this->volume('Estética da Ausência em Vidas Secas', 'Augusto Vasconcelos Neto', '9786500000009'),
+            $this->volume('Vidas secas em quadrinhos', 'Graciliano Ramos', '9786559313747'),
+            $this->volume('Vidas secas', 'Graciliano Ramos', '9789580471448', 'es'),
+            $this->volume('Vidas Secas', 'Graciliano Ramos', '9786555617924', 'pt-BR', ['publisher' => 'Novo Século', 'publishedDate' => '2024']),
+        ]]);
+
+        $this->import($this->row(['Title' => 'Vidas secas', 'Author' => 'Graciliano Ramos', 'ISBN' => '', 'ISBN13' => '']));
+
+        $book = $this->user->books()->sole();
+        $this->assertSame(['9786555617924', 'Novo Século', '2024-01-01', 'google3'], [$book->isbn, $book->publisher, $book->published_date->format('Y-m-d'), $book->google_id]);
+    }
+
+    public function test_isbn_of_another_book_is_not_trusted(): void
+    {
+        // Real case: this number, given for Verity, belongs to a book on economics
+        $this->fakeGoogle([
+            'isbn:' => [$this->volume('Apelo à Razão', 'Fabio Giambiagi', '9788501114938')],
+            'Verity' => [$this->volume('Verity', 'Colleen Hoover', '9788501119667')],
+        ]);
+
+        $this->import($this->row(['Title' => 'Verity', 'Author' => 'Colleen Hoover', 'ISBN' => '', 'ISBN13' => '9788501114938']));
+
+        $this->assertSame('9788501119667', $this->user->books()->sole()->isbn);
+    }
+
+    public function test_book_nobody_knows_is_created_from_the_row(): void
+    {
+        $this->fakeGoogle(['Cordel' => [$this->volume('Outro cordel', 'Alguém', '9786555617924')]]);
+
+        $this->import(
+            $this->row(['Title' => 'Cordel do vento', 'Subtitle' => 'Versos', 'Author' => 'Zé da Feira', 'ISBN' => '', 'ISBN13' => '9786500000009', 'Publisher' => 'Edição do autor', 'Year Published' => '1998', 'Number of Pages' => '48', 'My Rating' => '5']),
+            $this->row(['Title' => 'Sem dados', 'Author' => 'Zé da Feira', 'ISBN' => '', 'ISBN13' => '', 'Year Published' => '0', 'Number of Pages' => '']),
+        )->assertJsonPath('import.total', 2);
+
+        $this->assertSame([2, 0], [GoodReadsImport::sole()->imported, GoodReadsImport::sole()->failed]);
+        $book = Book::where('title', 'Cordel do vento')->sole();
+        $this->assertSame(
+            ['Versos', 'Zé da Feira', '9786500000009', 'Edição do autor', '1998-01-01', 48],
+            [$book->subtitle, $book->authors, $book->isbn, $book->publisher, $book->published_date->format('Y-m-d'), $book->page_count],
+        );
+        $this->assertSame(5, Review::sole()->rating);
+        $empty = Book::where('title', 'Sem dados')->sole();
+        $this->assertSame([null, null, null], [$empty->isbn, $empty->published_date, $empty->page_count]);
     }
 
     public function test_bom_windows_charset_short_and_blank_lines_are_accepted(): void

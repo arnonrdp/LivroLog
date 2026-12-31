@@ -1,0 +1,308 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Str;
+
+/**
+ * Decides whether a search result is the book that was asked for.
+ *
+ * Search APIs answer "Duna" with "Messias de Duna", study guides and box sets, so no caller
+ * may take the first result without asking here.
+ */
+class BookMatcher
+{
+    // Another work about the book, or several books sold as one, often credited to the same author
+    private const OTHER_WORK = '/\b(quadrinhos|graphic novel|hq|manga|comics?|resumo|resumen|summary|analise|analysis|study guide|guia de (?:estudo|leitura)|roteiro|box|boxset|kit|trilogia|trilogy|colorir)\b/';
+
+    private const NAME_PARTICLES = ['de', 'da', 'do', 'das', 'dos', 'del', 'di', 'du', 'e', 'and', 'van', 'von', 'la', 'le', 'jr', 'junior', 'filho', 'sr'];
+
+    /**
+     * The best match among the books of a search, or null when none of them is the right one.
+     * The same ISBN wins; then the same title and author, in Portuguese when there is a choice.
+     *
+     * @param  iterable  $books  Arrays or models with title, subtitle, authors, isbn, language...
+     */
+    public static function best(iterable $books, string $title, ?string $author, ?string $isbn = null): mixed
+    {
+        $isbn = self::isbn13($isbn);
+        $matches = [];
+
+        foreach ($books as $book) {
+            if ($isbn && in_array($isbn, self::isbnsOf($book), true) && self::plausible($book, $title, $author)) {
+                return $book;
+            }
+
+            $exact = self::sameTitle($title, $book['title'] ?? '', $book['subtitle'] ?? '');
+            $extra = $exact ? '' : self::extraWords($title, $book['title'] ?? '', $book['subtitle'] ?? '');
+
+            if ($extra !== null && (self::isBlank($author) || self::sameAuthor($author, $book['authors'] ?? ''))) {
+                $matches[] = compact('book', 'exact', 'extra');
+            }
+        }
+
+        if (array_filter(array_column($matches, 'exact'))) {
+            $matches = array_filter($matches, fn (array $match) => $match['exact']);
+        } elseif (count(array_unique(array_column($matches, 'extra'))) > 1) {
+            // "O Senhor dos Anéis" could be any of the three volumes: no guess
+            return null;
+        }
+
+        // Without an author, a title that belongs to two people is a coin toss
+        if (self::isBlank($author) && ! self::allBySameAuthor(array_column($matches, 'book'))) {
+            return null;
+        }
+
+        usort($matches, fn (array $a, array $b) => self::preference($b['book']) <=> self::preference($a['book']));
+
+        return $matches[0]['book'] ?? null;
+    }
+
+    /**
+     * Same title, whatever the accents, case, punctuation, leading article and notes in parentheses.
+     */
+    public static function sameTitle(string $wanted, string $title, ?string $subtitle = null): bool
+    {
+        if (self::isOtherWork($wanted, "$title $subtitle") || self::differentVolumes($wanted, "$title $subtitle")) {
+            return false;
+        }
+
+        $wanted = self::normalizeTitle($wanted);
+
+        return $wanted !== '' && in_array($wanted, [self::normalizeTitle($title), self::normalizeTitle("$title $subtitle")], true);
+    }
+
+    /**
+     * Whether the people are the same, in any order ("Assis, Machado de") and spelling
+     * ("Dostoyevsky"). Translators in the list do not get in the way.
+     */
+    public static function sameAuthor(string $wanted, ?string $authors): bool
+    {
+        $wantedNames = self::names($wanted);
+        $names = self::names((string) $authors);
+
+        if (! $wantedNames || ! $names) {
+            return false;
+        }
+
+        // Single letters are initials: they help below, but alone they are nobody
+        $long = fn (array $names) => array_values(array_filter($names, fn (string $name) => strlen($name) > 1));
+
+        if (self::contains($long($names), $long($wantedNames)) || self::contains($long($wantedNames), $long($names))) {
+            return true;
+        }
+
+        // Leo Tolstoy, Liev Tolstói
+        $surname = end($wantedNames);
+        $others = array_filter($names, fn (string $name) => ! self::sameName($name, $surname));
+
+        return count($wantedNames) > 1
+            && count($others) < count($names)
+            && in_array($wantedNames[0][0], array_map(fn (string $name) => $name[0], $others), true);
+    }
+
+    /**
+     * The ISBN as 13 digits, or null when it is not a valid one.
+     */
+    public static function isbn13(?string $isbn): ?string
+    {
+        // Letters are not stripped: what is left of an ASIN or of "UOM:39015..." may look like an ISBN
+        $isbn = strtoupper(preg_replace('/[\s\-="\'.]/', '', (string) $isbn));
+
+        if (preg_match('/^\d{9}[\dX]$/', $isbn)) {
+            $sum = 0;
+            foreach (str_split($isbn) as $i => $digit) {
+                $sum += (10 - $i) * ($digit === 'X' ? 10 : (int) $digit);
+            }
+
+            return $sum % 11 === 0 ? self::withCheckDigit('978'.substr($isbn, 0, 9)) : null;
+        }
+
+        return preg_match('/^97[89]\d{10}$/', $isbn) && self::withCheckDigit(substr($isbn, 0, 12)) === $isbn ? $isbn : null;
+    }
+
+    /**
+     * The ways the same ISBN may be stored: 13 digits and, for the 978 ones, 10.
+     */
+    public static function isbnForms(?string $isbn): array
+    {
+        $isbn13 = self::isbn13($isbn);
+
+        if (! $isbn13 || ! str_starts_with($isbn13, '978')) {
+            return array_filter([$isbn13]);
+        }
+
+        $nine = substr($isbn13, 3, 9);
+        $sum = 0;
+        foreach (str_split($nine) as $i => $digit) {
+            $sum += (10 - $i) * (int) $digit;
+        }
+        $check = (11 - $sum % 11) % 11;
+
+        return [$isbn13, $nine.($check === 10 ? 'X' : $check)];
+    }
+
+    /**
+     * Amazon answers "Português" or "Portuguese" and Google "pt-BR"; the catalogue keeps codes.
+     */
+    public static function languageCode(?string $language): ?string
+    {
+        $name = Str::lower(Str::ascii((string) $language));
+
+        foreach (['portug' => 'pt-BR', 'ingl' => 'en', 'engl' => 'en', 'espa' => 'es', 'span' => 'es', 'fran' => 'fr', 'fren' => 'fr', 'ital' => 'it', 'alem' => 'de', 'germ' => 'de', 'japo' => 'ja', 'japa' => 'ja'] as $start => $code) {
+            if (str_starts_with($name, $start)) {
+                return $code;
+            }
+        }
+
+        return $name === '' ? null : mb_substr((string) $language, 0, 10);
+    }
+
+    public static function isPortuguese(?string $language): bool
+    {
+        return str_starts_with(strtolower(self::languageCode($language) ?? ''), 'pt');
+    }
+
+    public static function normalize(?string $text): string
+    {
+        return trim(preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii((string) $text))));
+    }
+
+    private static function normalizeTitle(string $title): string
+    {
+        $title = self::normalize(preg_replace('/\([^)]*\)|\[[^\]]*\]/u', ' ', $title));
+
+        return preg_replace('/^(o|a|os|as|um|uma|the|an|el|los|las) (?=.)/', '', $title);
+    }
+
+    /**
+     * What one title has after the other ends, for "Sapiens" and "Sapiens: Uma breve história".
+     * Null when neither is the beginning of the other.
+     */
+    private static function extraWords(string $wanted, string $title, ?string $subtitle): ?string
+    {
+        $full = "$title: $subtitle";
+
+        if (self::isOtherWork($wanted, $full) || self::differentVolumes($wanted, $full)) {
+            return null;
+        }
+
+        [$wantedMain, $wantedRest] = self::splitTitle($wanted);
+        [$main, $rest] = self::splitTitle($full);
+
+        // Two different subtitles are two books: "Duna: Livro um" and "Duna: Messias"
+        if ($wantedMain === '' || $wantedMain !== $main || ($wantedRest !== '' && $rest !== '')) {
+            return null;
+        }
+
+        return preg_match('/\b(edicao|edition|vencedor|ed)\b/', $rest) ? '' : $wantedRest.$rest;
+    }
+
+    /**
+     * Main title and subtitle, both normalized.
+     */
+    private static function splitTitle(string $title): array
+    {
+        $title = preg_replace('/\([^)]*\)|\[[^\]]*\]/u', ' ', $title);
+        $parts = preg_split('/\s*:\s*|\s+[-–—|]\s+/u', $title, 2);
+
+        return [self::normalizeTitle($parts[0]), self::normalize($parts[1] ?? '')];
+    }
+
+    private static function isOtherWork(string $wanted, string $title): bool
+    {
+        return (bool) preg_match(self::OTHER_WORK, self::normalize($title)) !== (bool) preg_match(self::OTHER_WORK, self::normalize($wanted));
+    }
+
+    private static function differentVolumes(string $a, string $b): bool
+    {
+        [$a, $b] = array_map(
+            fn (string $title) => preg_match('/(?:\b(?:vol|volume|livro|book|tomo|parte|part)\b\W*|#)0*(\d{1,2})\b/', Str::lower(Str::ascii($title)), $match) ? $match[1] : null,
+            [$a, $b],
+        );
+
+        return $a !== null && $b !== null && $a !== $b;
+    }
+
+    /**
+     * Skoob and Google have wrong ISBNs, so the same number needs one more thing in common.
+     */
+    private static function plausible(mixed $book, string $title, ?string $author): bool
+    {
+        if (self::isBlank($author) || self::isBlank($book['authors'] ?? null) || self::sameAuthor($author, $book['authors'])) {
+            return true;
+        }
+
+        $words = fn (string $text) => array_filter(explode(' ', self::normalize($text)), fn (string $word) => strlen($word) > 3);
+
+        return (bool) array_intersect($words($title), $words($book['title'] ?? ''));
+    }
+
+    private static function isbnsOf(mixed $book): array
+    {
+        return array_filter(array_map(self::isbn13(...), [$book['isbn'] ?? null, $book['isbn_13'] ?? null, $book['isbn_10'] ?? null]));
+    }
+
+    private static function preference(mixed $book): array
+    {
+        $language = $book['language'] ?? null;
+
+        return [
+            self::isPortuguese($language),
+            strtolower((string) $language) !== 'pt-pt',
+            ! self::isBlank($book['thumbnail'] ?? null),
+            self::isbnsOf($book) !== [],
+        ];
+    }
+
+    private static function allBySameAuthor(array $books): bool
+    {
+        $authors = array_map(fn (mixed $book) => (string) ($book['authors'] ?? ''), $books);
+
+        foreach ($authors as $author) {
+            if (! self::isBlank($author) && ! self::isBlank($authors[0]) && ! self::sameAuthor($authors[0], $author)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function names(string $authors): array
+    {
+        return array_values(array_diff(array_filter(explode(' ', self::normalize($authors))), self::NAME_PARTICLES));
+    }
+
+    private static function contains(array $names, array $wanted): bool
+    {
+        foreach ($wanted as $name) {
+            if (! array_filter($names, fn (string $other) => self::sameName($name, $other))) {
+                return false;
+            }
+        }
+
+        return $wanted !== [];
+    }
+
+    private static function sameName(string $a, string $b): bool
+    {
+        similar_text($a, $b, $percent);
+
+        return $a === $b || (min(strlen($a), strlen($b)) > 3 && $percent >= 80);
+    }
+
+    private static function withCheckDigit(string $twelve): string
+    {
+        $sum = 0;
+        foreach (str_split($twelve) as $i => $digit) {
+            $sum += (int) $digit * ($i % 2 ? 3 : 1);
+        }
+
+        return $twelve.((10 - $sum % 10) % 10);
+    }
+
+    private static function isBlank(?string $text): bool
+    {
+        return self::normalize($text) === '';
+    }
+}

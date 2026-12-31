@@ -16,7 +16,7 @@ class GoodReadsImportController extends Controller
     private const REQUIRED_COLUMNS = ['Title', 'Author'];
 
     // Only what the import reads is stored; Private Notes and the rest never leave the request
-    private const COLUMNS = [...self::REQUIRED_COLUMNS, 'ISBN', 'ISBN13', 'My Rating', 'Date Read', 'Exclusive Shelf', 'My Review', 'Spoiler'];
+    private const COLUMNS = [...self::REQUIRED_COLUMNS, 'ISBN', 'ISBN13', 'My Rating', 'Date Read', 'Exclusive Shelf', 'My Review', 'Spoiler', 'Subtitle', 'Publisher', 'Number of Pages', 'Year Published', 'Original Publication Year'];
 
     /**
      * Upload a GoodReads CSV file and queue its import.

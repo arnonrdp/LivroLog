@@ -21,7 +21,8 @@ class GoogleBooksProvider implements BookSearchProvider
                 'q' => $searchQuery,
                 'maxResults' => $options['maxResults'] ?? 20,
                 'printType' => 'books', // Only books, exclude magazines
-                'orderBy' => 'newest', // Prioritize recent publications
+                // By date, study guides and new editions bury the book that was asked for
+                'orderBy' => isset($options['title']) ? 'relevance' : 'newest',
                 'key' => config('services.google_books.api_key'),
             ];
 
@@ -73,7 +74,10 @@ class GoogleBooksProvider implements BookSearchProvider
         }
 
         if (isset($options['title']) && isset($options['author'])) {
-            return "intitle:{$options['title']} inauthor:{$options['author']}";
+            // Unquoted, each prefix would apply to the first word only
+            $quote = fn (string $text) => '"'.str_replace('"', ' ', $text).'"';
+
+            return trim('intitle:'.$quote($options['title']).($options['author'] !== '' ? ' inauthor:'.$quote($options['author']) : ''));
         }
 
         $cleanQuery = $this->removeArticles($query);
