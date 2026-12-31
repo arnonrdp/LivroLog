@@ -10,6 +10,9 @@
   "add-to-library-to-review": "Bu kitabı incelemek için kütüphanenize ekleyin",
   "addlabel": "Başliğa, yazara, yayinciya, yayina, ISBN'ye göre arama yapin...",
   "admin": {
+    "accounts": "Hesaplar",
+    "accounts-with-5-books": "5 veya daha fazla kitabı olan hesaplar",
+    "active-accounts": "Aktif (5+ kitap ve son 90 günde ziyaret)",
     "activity": {
       "book-added": "Kitap ekledi",
       "book-read": "Okumayı bitirdi",

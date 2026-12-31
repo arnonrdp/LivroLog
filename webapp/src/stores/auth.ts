@@ -142,6 +142,7 @@ export const useAuthStore = defineStore('auth', {
           LocalStorage.set('user', authData.user)
           userStore.setMe(authData.user)
           applyUserLocale(authData.user)
+          window.gtag?.('event', 'sign_up', { method: 'email' })
           this.handlePostLoginRedirect()
           return authData
         })
@@ -268,6 +269,7 @@ export const useAuthStore = defineStore('auth', {
           userStore.setMe(authData.user)
           applyUserLocale(authData.user)
           Notify.create({ message: 'Login with Google successful!', type: 'positive' })
+          if (authData.is_new_user) window.gtag?.('event', 'sign_up', { method: 'google' })
           this.handlePostLoginRedirect()
           return authData
         })

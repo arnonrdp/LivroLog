@@ -8,6 +8,7 @@ use App\Models\Review;
 use App\Models\User;
 use App\Services\AmazonScraperService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -1438,5 +1439,47 @@ class AdminTest extends TestCase
             'published_date' => '2009-06-01 00:00:00',
             'language' => 'pt-BR',
         ]);
+    }
+
+    public function test_stats_count_accounts_shelves_and_active_readers(): void
+    {
+        $books = Book::factory()->count(5)->create()->modelKeys();
+        $today = now()->toDateString();
+
+        $active = User::factory()->create();
+        $gone = User::factory()->create();
+        $small = User::factory()->create();
+        $active->books()->attach($books, ['added_at' => now()]);
+        $gone->books()->attach($books, ['added_at' => now()]);
+        $small->books()->attach(array_slice($books, 0, 4), ['added_at' => now()]);
+        User::whereKey([$active->id, $small->id])->toBase()->update(['last_visit_on' => $today]);
+        User::whereKey($gone->id)->toBase()->update(['last_visit_on' => now()->subDays(91)->toDateString()]);
+
+        Sanctum::actingAs($this->adminUser);
+        $this->getJson('/admin/stats')->assertOk()->assertExactJson(['accounts' => 5, 'accounts_with_5_books' => 2, 'active_accounts' => 1]);
+
+        Sanctum::actingAs($this->regularUser);
+        $this->getJson('/admin/stats')->assertForbidden();
+    }
+
+    public function test_last_visit_is_written_once_a_day_and_leaves_updated_at_alone(): void
+    {
+        $user = $this->regularUser;
+        $updatedAt = $user->fresh()->updated_at;
+        $this->travelTo(now()->addDay()->setTime(9, 0));
+
+        $writes = 0;
+        DB::listen(function ($query) use (&$writes) {
+            $writes += str_contains($query->sql, 'last_visit_on') ? 1 : 0;
+        });
+
+        foreach ([1, 2] as $_) {
+            Sanctum::actingAs($user->fresh());
+            $this->getJson('/user/books')->assertOk();
+        }
+
+        $this->assertSame(1, $writes);
+        $this->assertSame(now()->toDateString(), $user->fresh()->last_visit_on);
+        $this->assertEquals($updatedAt, $user->fresh()->updated_at);
     }
 }

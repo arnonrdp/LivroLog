@@ -18,6 +18,20 @@ class AdminController extends Controller
     use HandlesPagination;
 
     /**
+     * Headline numbers: accounts, accounts with a real shelf, and those still coming back
+     */
+    public function stats(): JsonResponse
+    {
+        $withShelf = User::has('books', '>=', 5);
+
+        return response()->json([
+            'accounts' => User::count(),
+            'accounts_with_5_books' => $withShelf->count(),
+            'active_accounts' => $withShelf->where('last_visit_on', '>=', now()->subDays(90)->toDateString())->count(),
+        ]);
+    }
+
+    /**
      * List all users with optional sorting and filtering
      */
     public function users(Request $request)

@@ -16,7 +16,7 @@ vi.mock('quasar', () => ({
   }
 }))
 
-const getUserBooks = vi.hoisted(() => vi.fn())
+const getUserBooks = vi.hoisted(() => vi.fn(() => Promise.resolve(Array(40))))
 vi.mock('../userbook', () => ({ useUserBookStore: () => ({ getUserBooks }) }))
 
 import { useGoodReadsImportStore } from '../goodreadsimport'
@@ -30,6 +30,7 @@ describe('GoodReads import store', () => {
     vi.useFakeTimers()
     saved.clear()
     vi.clearAllMocks()
+    window.gtag = vi.fn()
     setActivePinia(createPinia())
   })
   afterEach(() => vi.useRealTimers())
@@ -48,6 +49,8 @@ describe('GoodReads import store', () => {
     expect(store.current?.active).toBe(false)
     expect(mockAxios.get).toHaveBeenCalledTimes(2)
     expect(getUserBooks).toHaveBeenCalledTimes(1)
+    expect(window.gtag).toHaveBeenCalledWith('event', 'import_completed', { total: 40, imported: 40, skipped: 0, failed: 0 })
+    expect(window.gtag).toHaveBeenCalledWith('event', 'shelf_5_books')
   })
 
   it('follows the import already running when the API answers 409', async () => {

@@ -1,6 +1,7 @@
 import { i18n } from '@/locales'
 import type { GoodReadsImport } from '@/models'
 import api from '@/utils/axios'
+import { trackShelfSize } from '@/utils/trackShelfSize'
 import { defineStore } from 'pinia'
 import { LocalStorage, Notify } from 'quasar'
 import { useUserBookStore } from './userbook'
@@ -79,7 +80,11 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
         LocalStorage.remove(PENDING_KEY)
         this._import = latest
         Notify.create({ message: i18n.global.t('import-completed'), type: 'positive' })
-        useUserBookStore().getUserBooks()
+        const { total, imported, skipped, failed } = latest
+        window.gtag?.('event', 'import_completed', { total, imported, skipped, failed })
+        useUserBookStore()
+          .getUserBooks()
+          .then((books) => trackShelfSize(books.length, imported))
       }
     }
   }

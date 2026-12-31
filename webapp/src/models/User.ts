@@ -42,5 +42,6 @@ export interface FollowRequest {
 export interface AuthResponse {
   access_token: string
   token_type: string
+  is_new_user?: boolean
   user: User
 }

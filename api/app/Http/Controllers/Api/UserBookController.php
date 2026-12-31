@@ -756,6 +756,7 @@ class UserBookController extends Controller
             'book' => $bookWithPivot,
             'enriched' => $needsEnrichment,
             'already_in_library' => false,
+            'books_count' => $user->books()->count(),
             'message' => 'Book added to your library successfully',
         ], 201);
     }
@@ -785,6 +786,7 @@ class UserBookController extends Controller
             'book' => $bookWithPivot,
             'enriched' => true,
             'already_in_library' => false,
+            'books_count' => $user->books()->count(),
             'message' => 'Book added to your library successfully',
         ], 201);
     }
@@ -835,6 +837,7 @@ class UserBookController extends Controller
             'book' => $bookWithPivot,
             'enriched' => $book->info_quality !== 'basic',
             'already_in_library' => false,
+            'books_count' => $user->books()->count(),
             'message' => 'Book added to your library successfully',
         ], 201);
     }
@@ -1026,6 +1029,7 @@ class UserBookController extends Controller
             'book' => $bookWithPivot,
             'enriched' => false,
             'already_in_library' => false,
+            'books_count' => $user->books()->count(),
             'message' => 'Book added to your library successfully',
         ], 201);
     }
@@ -1115,6 +1119,7 @@ class UserBookController extends Controller
                 'message_key' => 'amazon-book-added',
                 'book' => $bookWithPivot,
                 'already_in_library' => false,
+                'books_count' => $user->books()->count(),
             ], 201);
         }
 
@@ -1170,6 +1175,7 @@ class UserBookController extends Controller
             'message_key' => 'amazon-book-added',
             'book' => $bookWithPivot,
             'already_in_library' => false,
+            'books_count' => $user->books()->count(),
         ], 201);
     }
 

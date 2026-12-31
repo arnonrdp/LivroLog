@@ -761,7 +761,8 @@ class AuthController extends Controller
      *
      *             @OA\Property(property="user", ref="#/components/schemas/User"),
      *             @OA\Property(property="access_token", type="string"),
-     *             @OA\Property(property="token_type", type="string", example="Bearer")
+     *             @OA\Property(property="token_type", type="string", example="Bearer"),
+     *             @OA\Property(property="is_new_user", type="boolean", description="Whether this sign-in created the account")
      *         )
      *     ),
      *
@@ -850,6 +851,7 @@ class AuthController extends Controller
                 'user' => new UserWithBooksResource($user),
                 'access_token' => $token,
                 'token_type' => 'Bearer',
+                'is_new_user' => $user->wasRecentlyCreated,
             ]);
 
         } catch (\Exception $e) {

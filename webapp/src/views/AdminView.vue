@@ -1,5 +1,7 @@
 <template>
   <q-page padding>
+    <AdminStats />
+
     <q-tabs align="justify" class="text-teal">
       <q-route-tab exact icon="people" :label="$t('admin.users')" to="/admin/users" />
       <q-route-tab icon="menu_book" :label="$t('admin.books')" to="/admin/books" />
@@ -19,6 +21,7 @@
 
 <script setup lang="ts">
 import AdminBooks from '@/components/admin/AdminBooks.vue'
+import AdminStats from '@/components/admin/AdminStats.vue'
 import AdminUsers from '@/components/admin/AdminUsers.vue'
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

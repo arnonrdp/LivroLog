@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\Api\UserBookController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Middleware\TrackLastVisit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
@@ -83,10 +84,11 @@ Route::middleware('auth.optional')->group(function () {
 });
 
 // Protected routes (require authentication)
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', TrackLastVisit::class])->group(function () {
     // Admin-only routes
     Route::middleware('admin')->group(function () {
         // Admin dashboard
+        Route::get('/admin/stats', [AdminController::class, 'stats']);
         Route::get('/admin/users', [AdminController::class, 'users']);
         Route::get('/admin/books', [AdminController::class, 'books']);
         Route::post('/admin/books/{book}/enrich-amazon', [AdminController::class, 'enrichBookWithAmazon']);

@@ -2,6 +2,9 @@
   "abandoned": "Abandoned",
   "account": "Account",
   "admin": {
+    "accounts": "Accounts",
+    "accounts-with-5-books": "Accounts with 5+ books",
+    "active-accounts": "Active (5+ books and a visit in the last 90 days)",
     "activity": {
       "book-added": "Added book",
       "book-read": "Finished reading",

@@ -1,6 +1,7 @@
 import { i18n } from '@/locales'
 import type { Book, ReadingStatus } from '@/models'
 import api from '@/utils/axios'
+import { trackShelfSize } from '@/utils/trackShelfSize'
 import { defineStore } from 'pinia'
 import { Notify } from 'quasar'
 import { useUserStore } from './user'
@@ -153,6 +154,7 @@ export const useUserBookStore = defineStore('userbook', {
         .then((response) => {
           // Use the book data from the response instead of making another GET request
           const addedBook = response.data.book
+          trackShelfSize(response.data.books_count)
           if (addedBook) {
             const currentBooks = userStore.me.books || []
             const updatedBooks = [addedBook, ...currentBooks]

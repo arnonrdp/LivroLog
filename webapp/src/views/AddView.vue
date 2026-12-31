@@ -107,6 +107,7 @@ import BookDialog from '@/components/home/BookDialog.vue'
 import type { Book } from '@/models'
 import { useBookStore, useUserBookStore, useUserStore } from '@/stores'
 import api from '@/utils/axios'
+import { trackShelfSize } from '@/utils/trackShelfSize'
 import { Notify } from 'quasar'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -166,6 +167,7 @@ function submitAmazonUrl() {
     .then((response) => {
       const data = response.data
       if (data.success) {
+        trackShelfSize(data.books_count)
         showAddBookDialog.value = false
         amazonUrl.value = ''
         const messageKey = data.message_key ? `search.${data.message_key}` : 'search.book-added-success'

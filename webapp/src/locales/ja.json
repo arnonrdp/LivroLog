@@ -10,6 +10,9 @@
   "add-to-library-to-review": "この本をライブラリに追加して確認してください",
   "addlabel": "タイトル、著者、発行元、リリース、ISBNで検索...",
   "admin": {
+    "accounts": "アカウント",
+    "accounts-with-5-books": "5冊以上のアカウント",
+    "active-accounts": "アクティブ（5冊以上かつ90日以内に訪問）",
     "activity": {
       "book-added": "本を追加",
       "book-read": "読了",

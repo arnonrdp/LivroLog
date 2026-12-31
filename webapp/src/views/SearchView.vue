@@ -126,6 +126,7 @@ import BookCoverPlaceholder from '@/components/common/BookCoverPlaceholder.vue'
 import type { Book } from '@/models'
 import { useAuthStore, useBookStore } from '@/stores'
 import api from '@/utils/axios'
+import { trackShelfSize } from '@/utils/trackShelfSize'
 import { Notify, useMeta } from 'quasar'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -294,6 +295,7 @@ function submitAmazonUrl() {
     .then((response) => {
       const data = response.data
       if (data.success) {
+        trackShelfSize(data.books_count)
         showAddBookDialog.value = false
         amazonUrl.value = ''
         Notify.create({ message: t('search.book-added-success'), type: 'positive' })
