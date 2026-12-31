@@ -57,12 +57,11 @@ import { useAuthStore } from '@/stores'
 import { useQuasar } from 'quasar'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 
 const authStore = useAuthStore()
 const $q = useQuasar()
 const { t } = useI18n()
-const route = useRoute()
 const router = useRouter()
 
 const password = ref('')
@@ -71,8 +70,10 @@ const token = ref('')
 const email = ref('')
 
 onMounted(() => {
-  token.value = route.query.token as string
-  email.value = route.query.email as string
+  // index.html moves them here from the address
+  const link = new window.URLSearchParams(window.sessionStorage.getItem('reset-password') ?? '')
+  token.value = link.get('token') ?? ''
+  email.value = link.get('email') ?? ''
 
   if (!token.value || !email.value) {
     $q.notify({ message: t('invalid-reset-link'), type: 'negative' })
@@ -88,7 +89,10 @@ async function resetPassword() {
       password: password.value,
       password_confirmation: passwordConfirmation.value
     })
-    .then(() => router.push('/login'))
+    .then(() => {
+      window.sessionStorage.removeItem('reset-password')
+      router.push('/login')
+    })
 }
 </script>
 

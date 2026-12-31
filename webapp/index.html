@@ -8,6 +8,14 @@
       }
     </script>
 
+    <!-- The reset link carries the e-mail and a token: take them off the address before any analytics reads it -->
+    <script>
+      if (window.location.pathname.startsWith('/reset-password') && window.location.search) {
+        sessionStorage.setItem('reset-password', window.location.search)
+        window.history.replaceState(null, '', window.location.pathname)
+      }
+    </script>
+
     <!-- Google Tag Manager -->
     <script>
       ;(function (w, d, s, l, i) {
