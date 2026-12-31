@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\ImportGoodReadsBooks;
+use App\Models\Activity;
 use App\Models\Book;
 use App\Models\GoodReadsImport;
 use App\Models\Review;
@@ -478,6 +479,27 @@ class GoodReadsImportTest extends TestCase
         // Refused a moment ago: not even asked
         $this->assertFalse($search(200, [])['success']);
         Http::assertNothingSent();
+    }
+
+    public function test_feed_gets_one_activity_per_import(): void
+    {
+        $other = Book::factory()->create(['isbn' => '9788535914849']);
+        $this->import($this->row(['My Rating' => '5']), $this->row(['Title' => $other->title, 'ISBN13' => '9788535914849', 'My Rating' => '4']));
+
+        $activity = Activity::sole();
+        $this->assertSame(['books_imported', ['count' => 2], $this->user->id], [$activity->type, $activity->metadata, $activity->user_id]);
+        $this->assertSame(2, Review::where('visibility_level', 'public')->count());
+
+        // Nothing new, nothing to tell
+        $this->import($this->row());
+        $this->assertSame(1, Activity::count());
+
+        // A second import on the same day adds up, and other books still show up as usual
+        $this->import($this->row(['Title' => 'Raro', 'ISBN' => '', 'ISBN13' => '']));
+        $this->user->books()->attach(Book::factory()->create()->id, ['added_at' => now()]);
+
+        $groups = collect($this->getJson('/feeds')->assertOk()->json('grouped'))->pluck('count', 'type')->all();
+        $this->assertEquals(['books_imported' => 3, 'book_added' => 1], $groups);
     }
 
     public function test_book_nobody_knows_is_created_from_the_row(): void

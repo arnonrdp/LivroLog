@@ -160,6 +160,8 @@ const activityIcon = computed(() => {
       return 'rate_review'
     case 'user_followed':
       return 'person_add'
+    case 'books_imported':
+      return 'library_add'
     default:
       return 'info'
   }
@@ -168,6 +170,7 @@ const activityIcon = computed(() => {
 const activityColor = computed(() => {
   switch (props.group.type) {
     case 'book_added':
+    case 'books_imported':
       return 'primary'
     case 'book_started':
       return 'orange'
@@ -195,6 +198,8 @@ const activityText = computed(() => {
       return t('feed.wrote-reviews', count)
     case 'user_followed':
       return t('feed.followed-users', count)
+    case 'books_imported':
+      return t('feed.imported-books', count)
     default:
       return ''
   }

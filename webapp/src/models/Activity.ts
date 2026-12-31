@@ -1,4 +1,4 @@
-export type ActivityType = 'book_added' | 'book_started' | 'book_read' | 'review_written' | 'user_followed'
+export type ActivityType = 'book_added' | 'book_started' | 'book_read' | 'review_written' | 'user_followed' | 'books_imported'
 
 export interface ActivityUser {
   id: string

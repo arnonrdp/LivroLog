@@ -157,7 +157,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 interface LastActivity {
-  type: 'book_added' | 'book_started' | 'book_read' | 'review_written' | 'user_followed'
+  type: 'book_added' | 'book_started' | 'book_read' | 'review_written' | 'user_followed' | 'books_imported'
   subject_name: string | null
   created_at: string
 }
@@ -240,7 +240,8 @@ function formatActivityType(type: string): string {
     book_started: 'admin.activity.book-started',
     book_read: 'admin.activity.book-read',
     review_written: 'admin.activity.review-written',
-    user_followed: 'admin.activity.user-followed'
+    user_followed: 'admin.activity.user-followed',
+    books_imported: 'admin.activity.books-imported'
   }
   const key = activityKeys[type]
   return key ? t(key) : type

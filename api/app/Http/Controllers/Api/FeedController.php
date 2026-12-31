@@ -150,13 +150,13 @@ class FeedController extends Controller
                 ];
             }
 
-            // Create unique key for subject to avoid duplicates
-            $subjectKey = $activity->subject_type.'_'.$activity->subject_id;
+            // Create unique key for subject to avoid duplicates (each import counts on its own)
+            $subjectKey = $activity->type === 'books_imported' ? $activity->id : $activity->subject_type.'_'.$activity->subject_id;
 
             // Only add if we haven't seen this subject in this group
             if (! in_array($subjectKey, $grouped[$key]['seen_subjects'])) {
                 $grouped[$key]['seen_subjects'][] = $subjectKey;
-                $grouped[$key]['count']++;
+                $grouped[$key]['count'] += $activity->metadata['count'] ?? 1;
                 $grouped[$key]['activities'][] = (new ActivityResource($activity))->toArray(request());
             }
         }

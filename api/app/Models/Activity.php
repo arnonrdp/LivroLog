@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
  *
  *     @OA\Property(property="id", type="string", example="A-3D6Y-9IO8"),
  *     @OA\Property(property="user_id", type="string", example="U-ABC1-DEF2"),
- *     @OA\Property(property="type", type="string", enum={"book_added", "book_started", "book_read", "review_written", "user_followed"}, example="book_added"),
+ *     @OA\Property(property="type", type="string", enum={"book_added", "book_started", "book_read", "review_written", "user_followed", "books_imported"}, example="book_added"),
  *     @OA\Property(property="subject_type", type="string", example="Book"),
  *     @OA\Property(property="subject_id", type="string", example="B-XYZ3-UVW4"),
  *     @OA\Property(property="metadata", type="object", nullable=true),
@@ -45,10 +45,15 @@ class Activity extends Model
         'created_at' => 'datetime',
     ];
 
+    private static bool $muted = false;
+
     protected static function boot()
     {
         parent::boot();
         static::creating(function ($model) {
+            if (self::$muted) {
+                return false;
+            }
             if (empty($model->{$model->getKeyName()})) {
                 $model->{$model->getKeyName()} = 'A-'.strtoupper(Str::random(4)).'-'.strtoupper(Str::random(4));
             }
@@ -56,6 +61,20 @@ class Activity extends Model
                 $model->created_at = now();
             }
         });
+    }
+
+    /**
+     * Run something without filling the feed, for changes that get one activity of their own.
+     */
+    public static function muted(callable $callback): mixed
+    {
+        self::$muted = true;
+
+        try {
+            return $callback();
+        } finally {
+            self::$muted = false;
+        }
     }
 
     /**

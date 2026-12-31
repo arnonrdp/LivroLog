@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Activity;
 use App\Models\GoodReadsImport;
 use App\Services\GoodReadsImportService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -47,7 +48,9 @@ class ImportGoodReadsBooks implements ShouldQueue
         $lastTry = $this->round >= count(self::RETRY_AFTER);
 
         foreach ($this->nextRows() as $index) {
-            $this->record($index, $importer->importRow($this->import->user, $this->import->rows[$index], $lastTry));
+            // One activity at the end, not one per book and per review
+            $result = Activity::muted(fn () => $importer->importRow($this->import->user, $this->import->rows[$index], $lastTry));
+            $this->record($index, $result);
 
             if (now()->gte($deadline)) {
                 break;
@@ -122,12 +125,32 @@ class ImportGoodReadsBooks implements ShouldQueue
         if ($this->import->processed + $waiting < $this->import->total) {
             self::dispatch($this->import);
         } elseif ($waiting === 0) {
-            $this->import->update(['rows' => null]);
+            $this->finish();
         } elseif ($this->left > 0) {
             self::dispatch($this->import, $this->round, $this->left);
         } else {
             self::dispatch($this->import, $this->round + 1, $waiting)
                 ->delay(now()->addMinutes(self::RETRY_AFTER[$this->round] ?? 10));
+        }
+    }
+
+    private function finish(): void
+    {
+        // Already finished, by an attempt that was killed before the queue heard of it
+        if ($this->import->rows === null) {
+            return;
+        }
+
+        $this->import->update(['rows' => null]);
+
+        if ($this->import->imported > 0) {
+            Activity::create([
+                'user_id' => $this->import->user_id,
+                'type' => 'books_imported',
+                'subject_type' => 'User',
+                'subject_id' => $this->import->user_id,
+                'metadata' => ['count' => $this->import->imported],
+            ]);
         }
     }
 }
