@@ -436,7 +436,8 @@ class BookEnrichmentService
                 $result = Carbon::createFromFormat('Y', $dateString)->startOfYear();
             } elseif (preg_match('/^\d{4}-\d{2}$/', $dateString)) {
                 // Year and month - start of month
-                $result = Carbon::createFromFormat('Y-m', $dateString)->startOfMonth();
+                // '!' zeroes the day; without it '2024-06' parsed on a 31st rolls over to July
+                $result = Carbon::createFromFormat('!Y-m', $dateString)->startOfMonth();
             } else {
                 // Full date or other format
                 $result = Carbon::parse($dateString);

@@ -878,7 +878,8 @@ class BookController extends Controller
                 $result = Carbon::createFromFormat('Y', $dateString)->startOfYear();
             } elseif (preg_match('/^\d{4}-\d{2}$/', $dateString)) {
                 // Year and month (YYYY-MM)
-                $result = Carbon::createFromFormat('Y-m', $dateString)->startOfMonth();
+                // '!' zeroes the day; without it '2024-06' parsed on a 31st rolls over to July
+                $result = Carbon::createFromFormat('!Y-m', $dateString)->startOfMonth();
             } else {
                 // Full date
                 $result = Carbon::parse($dateString);
