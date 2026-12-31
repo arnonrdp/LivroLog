@@ -324,6 +324,32 @@ class GoodReadsImportTest extends TestCase
         $this->assertSame('9788501119667', $this->user->books()->sole()->isbn);
     }
 
+    public function test_what_google_leaves_out_comes_from_the_row(): void
+    {
+        // Real answers: nothing by ISBN, no author, and the play without its article
+        $this->fakeGoogle([
+            'intitle:"Cidade de Deus"' => [['title' => 'Cidade de Deus', 'authors' => ['Paulo Lins'], 'language' => 'pt-BR', 'industryIdentifiers' => [['type' => 'OTHER', 'identifier' => 'UOM:39015']]]],
+            '9788579624193' => [['authors' => null] + $this->volume('Feliz ano velho', '', '9788579624193')],
+            'intitle:"Auto da Compadecida"' => [$this->volume('Auto da compadecida', 'Ariano Suassuna', '9788520942833')],
+            '9788501114938' => [$this->volume('Apelo à razão', 'Fulano', '9788501114938')],
+            'intitle:"Verity"' => [['industryIdentifiers' => [['type' => 'OTHER', 'identifier' => 'x']]] + $this->volume('Verity', 'Colleen Hoover', '')],
+        ]);
+
+        $this->import(
+            $this->row(['Title' => 'Cidade de Deus', 'Author' => 'Paulo Lins', 'ISBN13' => '9788535902808']),
+            $this->row(['Title' => 'Feliz Ano Velho', 'Author' => 'Marcelo Rubens Paiva', 'ISBN13' => '9788579624193']),
+            $this->row(['Title' => 'O Auto da Compadecida', 'Author' => 'Ariano Suassuna', 'ISBN' => '', 'ISBN13' => '']),
+            $this->row(['Title' => 'Verity', 'Author' => 'Colleen Hoover', 'ISBN13' => '9788501114938']),
+        );
+
+        $this->assertSame([
+            ['Auto da compadecida', 'Ariano Suassuna', '9788520942833'],
+            ['Cidade de Deus', 'Paulo Lins', '9788535902808'],
+            ['Feliz ano velho', 'Marcelo Rubens Paiva', '9788579624193'],
+            ['Verity', 'Colleen Hoover', null], // the ISBN is another book's, and would bring its cover
+        ], $this->user->books()->get()->sortBy('title')->values()->map(fn (Book $book) => [$book->title, $book->authors, $book->isbn])->all());
+    }
+
     public function test_catalogue_book_must_have_the_same_title_and_author(): void
     {
         $sequel = Book::factory()->create(['title' => 'Messias de Duna', 'authors' => 'Frank Herbert', 'isbn' => '9788576572381']);

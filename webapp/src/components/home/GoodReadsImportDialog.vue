@@ -103,14 +103,13 @@
 
             <!-- Statistics -->
             <div class="q-mt-lg">
-              <q-list bordered class="rounded-borders">
+              <q-list bordered class="rounded-borders text-left">
                 <q-item>
                   <q-item-section avatar>
                     <q-icon color="positive" name="check_circle" />
                   </q-item-section>
                   <q-item-section>
-                    <q-item-label>{{ $t('imported-books') }}</q-item-label>
-                    <q-item-label caption>{{ current.imported }} {{ $t('books') }}</q-item-label>
+                    <q-item-label>{{ $t('import-result.imported', current.imported) }}</q-item-label>
                   </q-item-section>
                 </q-item>
                 <q-item v-if="current.skipped > 0">
@@ -118,8 +117,7 @@
                     <q-icon color="warning" name="info" />
                   </q-item-section>
                   <q-item-section>
-                    <q-item-label>{{ $t('skipped-books') }}</q-item-label>
-                    <q-item-label caption>{{ current.skipped }} {{ $t('already-in-library') }}</q-item-label>
+                    <q-item-label>{{ $t('import-result.skipped', current.skipped) }}</q-item-label>
                   </q-item-section>
                 </q-item>
                 <q-item v-if="current.failed > 0">
@@ -127,8 +125,7 @@
                     <q-icon color="negative" name="error" />
                   </q-item-section>
                   <q-item-section>
-                    <q-item-label>{{ $t('failed-books') }}</q-item-label>
-                    <q-item-label caption>{{ current.failed }} {{ $t('could-not-import') }}</q-item-label>
+                    <q-item-label>{{ $t('import-result.failed', current.failed) }}</q-item-label>
                     <ul v-if="current.failed_titles" class="failed-titles q-mb-none q-mt-xs q-pl-md text-caption text-left">
                       <li v-for="(title, index) in current.failed_titles" :key="index">{{ failedTitle(title) }}</li>
                     </ul>

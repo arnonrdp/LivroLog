@@ -122,7 +122,7 @@ class BookMatcher
      */
     public static function sameTitle(string $wanted, string $title, ?string $subtitle = null): bool
     {
-        if (self::isOtherWork($wanted, "$title $subtitle") || self::differentVolumes($wanted, "$title $subtitle")) {
+        if (self::isOtherWork($wanted, "$title $subtitle") || self::differentVolumes($wanted, "$title: $subtitle")) {
             return false;
         }
 
@@ -283,6 +283,11 @@ class BookMatcher
 
     private static function differentVolumes(string $a, string $b): bool
     {
+        // Google has the second "Persépolis" as title "Persépolis" and subtitle "2"
+        if (preg_match('/:\s*0*([2-9]|[1-9]\d)\s*$/', $b, $number) && ! preg_match("/\b0*{$number[1]}\b/", $a)) {
+            return true;
+        }
+
         [$a, $b] = array_map(
             fn (string $title) => preg_match('/(?:\b(?:vol|volume|livro|book|tomo|parte|part)\b\W*|#)0*(\d{1,2})\b/', Str::lower(Str::ascii($title)), $match) ? $match[1] : null,
             [$a, $b],

@@ -92,7 +92,6 @@
     "users": "Kullanıcılar"
   },
   "affiliate-disclosure": "LivroLog, Amazon İş Ortaklığı Programına katılmaktadır ve uygun satın alımlardan komisyon kazanmaktadır.",
-  "already-in-library": "Zaten kütüphanede",
   "amazon-group-americas": "Amerika",
   "amazon-group-asia-pacific": "Asya-Pasifik",
   "amazon-group-europe": "Avrupa",
@@ -198,7 +197,6 @@
   "content-required": "İnceleme İçeriği gereklidir",
   "copied": "Bağlantı kopyalandı",
   "copy-link": "Bağlantıyı kopyala",
-  "could-not-import": "İçe aktarılamadı",
   "create": "Oluştur",
   "current": "Akım",
   "current-email": "Mevcut e -posta",
@@ -231,7 +229,6 @@
   "error-searching": "Kitap ararken hata oluştu",
   "error-sending-verification": "Doğrulama e -postası gönderme hatası",
   "existing-reviews": "Mevcut İncelemeler",
-  "failed-books": "Arızalı",
   "feed": {
     "add-comment": "Yorum ekle...",
     "added-books": "{count} kitap rafa eklendi | {count} kitap rafa eklendi",
@@ -293,6 +290,11 @@
   "import-line-without-title": "Dosyanın {line}. satırı, başlıksız",
   "import-note": "Tekrarlanan kitaplar atlanacaktır. \nİçe aktarma işlemi kitaplığınızın boyutuna bağlı olarak birkaç dakika sürebilir. \nPuanlar ve incelemeler herkese açık olarak içe aktarılır.",
   "import-progress": "{total} kitaptan {processed} tanesi",
+  "import-result": {
+    "failed": "{count} kitap içe aktarılamadı | {count} kitap içe aktarılamadı",
+    "imported": "{count} kitap içe aktarıldı | {count} kitap içe aktarıldı",
+    "skipped": "{count} kitap zaten rafındaydı | {count} kitap zaten rafındaydı"
+  },
   "import-step-1-desc": "GoodReads 'İçe ve dışa aktarma' sayfasını yeni bir sekmede açmak için aşağıdaki düğmeyi tıklayın",
   "import-step-1-title": "GoodReads dışa aktarma sayfasına gidin",
   "import-step-2-desc": "GoodReads sayfasında 'Kütüphaneyi Dışa Aktar'ı tıklayın ve CSV dosyasının indirilmesini bekleyin (birkaç dakika sürebilir)",
@@ -300,7 +302,6 @@
   "import-step-3-desc": "İndirdiğiniz goodreads_library_export.csv dosyasını seçin ve 'İçe Aktarmayı Başlat'ı tıklayın",
   "import-step-3-title": "Dosyayı buraya yükleyin",
   "import-waiting": "{count} kitap için arama henüz yanıt vermedi. Birkaç dakika içinde yeniden deneyeceğiz.",
-  "imported-books": "İthal Kitaplar",
   "information": "Bilgi",
   "invalid-reset-link": "Geçersiz veya süresi dolmuş sıfırlama bağlantısı",
   "invalid-verification-link": "Geçersiz veya süresi dolmuş doğrulama bağlantısı. \nLütfen yeni bir tane isteyin.",
@@ -507,7 +508,6 @@
   "signin": "Kayit olmak",
   "signup": "Üye olmak",
   "signup-signin": "Hesap Oluştur Giriş",
-  "skipped-books": "Atlanan Kitaplar",
   "sort": "Kitapları şuna göre sırala:",
   "spoiler-warning": "Bu inceleme spoiler içerir",
   "start-import": "İçe aktarmayı başlat",

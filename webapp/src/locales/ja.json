@@ -92,7 +92,6 @@
     "users": "ユーザー"
   },
   "affiliate-disclosure": "LivroLogはAmazonアソシエイトプログラムに参加しており、対象となる購入から収益を得ています。",
-  "already-in-library": "すでに図書館にあります",
   "amazon-group-americas": "アメリカ大陸",
   "amazon-group-asia-pacific": "アジア太平洋地域",
   "amazon-group-europe": "ヨーロッパ",
@@ -198,7 +197,6 @@
   "content-required": "レビューコンテンツが必要です",
   "copied": "リンクをコピーしました",
   "copy-link": "リンクをコピー",
-  "could-not-import": "インポートできませんでした",
   "create": "作成",
   "current": "現在",
   "current-email": "現在のメール",
@@ -231,7 +229,6 @@
   "error-searching": "本の検索中にエラーが発生しました",
   "error-sending-verification": "確認電子メールの送信エラー",
   "existing-reviews": "既存のレビュー",
-  "failed-books": "失敗した",
   "feed": {
     "add-comment": "コメントを追加...",
     "added-books": "{count} 冊の本を棚に追加しました | {count} 冊の本を棚に追加しました",
@@ -293,6 +290,11 @@
   "import-line-without-title": "ファイルの{line}行目（タイトルなし）",
   "import-note": "重複する本はスキップされます。\nライブラリのサイズによっては、インポートに数分かかる場合があります。\n評価とレビューは公開としてインポートされます。",
   "import-progress": "{total}冊中{processed}冊",
+  "import-result": {
+    "failed": "{count}冊はインポートできませんでした | {count}冊はインポートできませんでした",
+    "imported": "{count}冊をインポートしました | {count}冊をインポートしました",
+    "skipped": "{count}冊はすでに本棚にあります | {count}冊はすでに本棚にあります"
+  },
   "import-step-1-desc": "下のボタンをクリックして、GoodReads の「インポートとエクスポート」ページを新しいタブで開きます",
   "import-step-1-title": "GoodReads エクスポート ページに移動する",
   "import-step-2-desc": "GoodReads ページで、[ライブラリのエクスポート] をクリックし、CSV ファイルがダウンロードされるまで待ちます (数分かかる場合があります)。",
@@ -300,7 +302,6 @@
   "import-step-3-desc": "ダウンロードしたgoodreads_library_export.csvファイルを選択し、「インポートの開始」をクリックします。",
   "import-step-3-title": "ここにファイルをアップロードします",
   "import-waiting": "{count}冊はまだ検索の応答がありません。数分後にもう一度試します。",
-  "imported-books": "輸入書籍",
   "information": "情報",
   "invalid-reset-link": "無効または期限切れのリセットリンク",
   "invalid-verification-link": "無効または期限切れ検証リンク。\n新しいものをリクエストしてください。",
@@ -507,7 +508,6 @@
   "signin": "ログイン",
   "signup": "サインアップ",
   "signup-signin": "アカウントログインの作成",
-  "skipped-books": "読み飛ばされた本",
   "sort": "書籍の並べ替え",
   "spoiler-warning": "このレビューにはネタバレが含まれています",
   "start-import": "インポートの開始",

@@ -83,6 +83,16 @@ class BookCoverPaddingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_cover_found_by_isbn_is_trimmed_too(): void
+    {
+        $url = 'https://m.media-amazon.com/images/P/8576831953.01._SCLZZZZZZZ_.jpg';
+        $cropped = 'https://m.media-amazon.com/images/P/8576831953.01._SCLZZZZZZZ_CR105,31,291,438_.jpg';
+
+        $this->assertSame($cropped, $this->trim($url, $this->image(500, 500, [105, 31, 396, 469])));
+        $this->assertSame($cropped, app(AmazonScraperService::class)->removeWhitePadding($cropped));
+        Http::assertSentCount(1);
+    }
+
     public function test_keeps_url_when_image_cannot_be_read(): void
     {
         $this->assertSame(self::COVER, $this->trim(self::COVER, '<html>not an image</html>'));

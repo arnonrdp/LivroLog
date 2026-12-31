@@ -527,7 +527,7 @@ class AmazonEnrichmentService
         }
 
         try {
-            $response = Http::timeout(5)->get("https://m.media-amazon.com/images/P/{$isbn10}.01._SCLZZZZZZZ_.jpg");
+            $response = Http::timeout(5)->get(self::coverUrl($isbn10));
 
             return $response->successful() && str_contains($response->header('Content-Type'), 'jpeg') ? $isbn10 : null;
         } catch (\Throwable $e) {
@@ -535,6 +535,14 @@ class AmazonEnrichmentService
 
             return null;
         }
+    }
+
+    /**
+     * The cover of an ASIN, at 500px, the largest this address serves
+     */
+    public static function coverUrl(string $asin): string
+    {
+        return "https://m.media-amazon.com/images/P/{$asin}.01._SCLZZZZZZZ_.jpg";
     }
 
     /**

@@ -152,10 +152,10 @@ class GoodReadsImportService
             return $book;
         }
 
-        [$found, $allAnswered] = $this->searchApis($title, $author, $isbn, $asin);
+        [$found, $allAnswered, $isbn] = $this->searchApis($title, $author, $isbn, $asin);
 
         if ($found) {
-            return $this->bookFromApi($found);
+            return $this->bookFromApi($found, $author, $isbn);
         }
 
         return $allAnswered || $lastTry ? $this->bookFromRow($title, $author, $isbn, $asin, $row) : null;
@@ -196,13 +196,19 @@ class GoodReadsImportService
     /**
      * Ask each API by ISBN and then by title and author, until one has the right book
      *
-     * @return array{?array, bool} The book, and whether every API gave an answer
+     * @return array{?array, bool, ?string} The book, whether every API gave an answer, and the ISBN unless it is another book's
      */
     private function searchApis(string $title, string $author, ?string $isbn, ?string $asin): array
     {
         $plainTitle = $this->plainTitle($title);
 
         $searches = [[trim("{$plainTitle} {$author}"), ['title' => $plainTitle, 'author' => $author]]];
+
+        // "O Auto da Compadecida" is catalogued as "Auto da Compadecida"; the matcher ignores the article anyway
+        $withoutArticle = preg_replace('/^(o|a|os|as|um|uma|the|an) (?=\S)/iu', '', $plainTitle);
+        if ($withoutArticle !== $plainTitle) {
+            $searches[] = [trim("{$withoutArticle} {$author}"), ['title' => $withoutArticle, 'author' => $author]];
+        }
 
         if ($isbn) {
             array_unshift($searches, [$isbn, []]);
@@ -217,7 +223,7 @@ class GoodReadsImportService
             $book = $result['books'][0] ?? null;
 
             if ($book && BookMatcher::plausible($book, $title, $author)) {
-                return [$book, true];
+                return [$book, true, $isbn];
             }
         }
 
@@ -227,17 +233,22 @@ class GoodReadsImportService
                 $match = BookMatcher::best($result['books'], $title, $author, $isbn);
 
                 if ($match) {
-                    return [$match, true];
+                    return [$match, true, $isbn];
+                }
+
+                // The file has the ISBN of some other book, whose cover it would bring
+                if ($query === $isbn && $result['books']) {
+                    $isbn = null;
                 }
 
                 $allAnswered = $allAnswered && ! ($result['retry'] ?? false);
             }
         }
 
-        return [null, $allAnswered];
+        return [null, $allAnswered, $isbn];
     }
 
-    private function bookFromApi(array $found): Book
+    private function bookFromApi(array $found, string $author, ?string $rowIsbn): Book
     {
         $isbn = BookMatcher::isbn13($found['isbn_13'] ?? null) ?? BookMatcher::isbn13($found['isbn'] ?? null);
         $asin = $found['amazon_asin'] ?? null;
@@ -251,7 +262,8 @@ class GoodReadsImportService
 
         return $book ?? $this->createBook([
             ...array_intersect_key($found, array_flip(['title', 'subtitle', 'authors', 'thumbnail', 'description', 'publisher', 'page_count', 'categories', 'maturity_rating'])),
-            'isbn' => $isbn,
+            'authors' => ($found['authors'] ?? null) ?: $author,
+            'isbn' => $isbn ?? $this->unusedIsbn($rowIsbn),
             'google_id' => $googleId,
             'published_date' => $this->publishedDate($found['published_date'] ?? null),
             'language' => BookMatcher::languageCode($found['language'] ?? null),
@@ -263,20 +275,26 @@ class GoodReadsImportService
 
     private function bookFromRow(string $title, string $author, ?string $isbn, ?string $asin, array $row): Book
     {
-        $forms = BookMatcher::isbnForms($isbn);
         $pages = (int) ($row['Number of Pages'] ?? 0);
 
         return $this->createBook([
             'title' => $title,
             'subtitle' => trim($row['Subtitle'] ?? ''),
             'authors' => $author,
-            // A code that is already on another book is a mistake in the file
-            'isbn' => $forms && Book::whereIn('isbn', $forms)->doesntExist() ? $forms[0] : null,
+            'isbn' => $this->unusedIsbn($isbn),
             'publisher' => trim($row['Publisher'] ?? ''),
             'published_date' => $this->publishedDate(trim($row['Year Published'] ?? '') ?: trim($row['Original Publication Year'] ?? '')),
             'page_count' => $pages > 0 && $pages < 100000 ? $pages : null,
             ...($asin && Book::where('amazon_asin', $asin)->doesntExist() ? ['amazon_asin' => $asin, 'asin_status' => 'completed', 'asin_processed_at' => now()] : []),
         ]);
+    }
+
+    /**
+     * A code that is already on another book is a mistake in the file
+     */
+    private function unusedIsbn(?string $isbn): ?string
+    {
+        return Book::whereIn('isbn', BookMatcher::isbnForms($isbn))->exists() ? null : $isbn;
     }
 
     private function createBook(array $data): Book

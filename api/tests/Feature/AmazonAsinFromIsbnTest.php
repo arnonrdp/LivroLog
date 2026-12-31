@@ -135,6 +135,15 @@ class AmazonAsinFromIsbnTest extends TestCase
         $this->assertSame('failed', $hopeless->fresh()->asin_status);
     }
 
+    public function test_book_without_a_cover_gets_the_one_of_its_isbn(): void
+    {
+        $this->fakeCdn();
+
+        $this->assertSame('https://m.media-amazon.com/images/P/8576831953.01._SCLZZZZZZZ_.jpg', Book::factory()->create(['isbn' => '9788576831952', 'amazon_asin' => null, 'thumbnail' => null])->thumbnail);
+        $this->assertSame('https://books.google.com/a', Book::factory()->create(['isbn' => '9788550703633', 'amazon_asin' => null, 'thumbnail' => 'https://books.google.com/a'])->thumbnail);
+        $this->assertNull(Book::factory()->create(['isbn' => '9788535914849', 'amazon_asin' => null, 'thumbnail' => null])->thumbnail);
+    }
+
     public function test_us_links_carry_the_us_affiliate_tag(): void
     {
         config(['services.amazon.sitestripe_enabled' => true]);

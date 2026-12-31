@@ -63,6 +63,11 @@ class BookMatcherTest extends TestCase
 
     public function test_best_match(): void
     {
+        // How Google has the second volume
+        $second = ['title' => 'Persépolis', 'subtitle' => '2', 'authors' => 'Marjane Satrapi', 'language' => 'pt-BR'];
+        $this->assertNull(BookMatcher::best([$second], 'Persépolis', 'Marjane Satrapi'));
+        $this->assertSame($second, BookMatcher::best([$second], 'Persépolis 2', 'Marjane Satrapi'));
+
         $book = fn (string $title, string $authors, string $language = 'pt-BR', ?string $isbn = null) => compact('title', 'authors', 'language', 'isbn');
 
         // Portuguese wins, whatever the order

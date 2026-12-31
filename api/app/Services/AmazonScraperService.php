@@ -233,12 +233,17 @@ class AmazonScraperService
      */
     public function removeWhitePadding(string $url): string
     {
-        if (str_contains($url, '._CR') || ! preg_match('#^(https://m\.media-amazon\.com/images/I/[^./]+)\.[^/]*jpg$#', $url, $matches)) {
+        if (preg_match('#^(https://m\.media-amazon\.com/images/I/[^./]+)\.(?!_CR)[^/]*jpg$#', $url, $matches)) {
+            [$original, $cropped] = ["{$matches[1]}.jpg", "{$matches[1]}._CR%d,%d,%d,%d_.jpg"];
+        } elseif (preg_match('#^(https://m\.media-amazon\.com/images/P/\w{10}\.01\._SCLZZZZZZZ_)\.jpg$#', $url, $matches)) {
+            // By ASIN, the address without a size is a 160px thumbnail
+            [$original, $cropped] = [$url, "{$matches[1]}CR%d,%d,%d,%d_.jpg"];
+        } else {
             return $url;
         }
 
         try {
-            $image = imagecreatefromstring(Http::timeout(self::TIMEOUT)->get($matches[1].'.jpg')->body());
+            $image = imagecreatefromstring(Http::timeout(self::TIMEOUT)->get($original)->body());
         } catch (\Throwable $e) {
             return $url;
         }
@@ -293,7 +298,7 @@ class AmazonScraperService
             return $url;
         }
 
-        return "{$matches[1]}._CR{$left},{$top},{$cropWidth},{$cropHeight}_.jpg";
+        return sprintf($cropped, $left, $top, $cropWidth, $cropHeight);
     }
 
     /**
