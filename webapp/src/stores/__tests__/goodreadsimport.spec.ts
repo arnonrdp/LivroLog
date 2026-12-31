@@ -75,6 +75,25 @@ describe('GoodReads import store', () => {
     expect(getUserBooks).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the lines of a pasted list that the reader has to choose, with their status', async () => {
+    mockAxios.post.mockResolvedValue({ data: { import: progress(0) } })
+    mockAxios.get.mockResolvedValue({ data: { import: { ...progress(40), failed: 1, failed_titles: ['Verity'] } } })
+    const store = useGoodReadsImportStore()
+
+    expect(await store.postGoodReadsImports({ list: 'Verity', reading_status: 'want_to_read' })).toBe(true)
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(mockAxios.post).toHaveBeenCalledWith('/user/goodreads-imports', { list: 'Verity', reading_status: 'want_to_read' })
+    expect(store.unresolved).toEqual([{ line: 'Verity', status: 'want_to_read' }])
+
+    // Still there after a reload, and a CSV file has nothing to choose
+    setActivePinia(createPinia())
+    const reloaded = useGoodReadsImportStore()
+    await reloaded.postGoodReadsImports(new File([''], 'a.csv'))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(reloaded.unresolved).toEqual([{ line: 'Verity', status: 'want_to_read' }])
+  })
+
   it('keeps polling after a network error and stops when signed out', async () => {
     mockAxios.post.mockResolvedValue({ data: { import: progress(0) } })
     mockAxios.get.mockRejectedValueOnce(new Error('offline')).mockRejectedValue({ response: { status: 401 } })

@@ -4,6 +4,7 @@ import router from '@/router'
 import api from '@/utils/axios'
 import { defineStore } from 'pinia'
 import { LocalStorage, Notify } from 'quasar'
+import { useGoodReadsImportStore } from './goodreadsimport'
 import { useUserStore } from './user'
 
 function applyUserLocale(user: User) {
@@ -188,6 +189,7 @@ export const useAuthStore = defineStore('auth', {
       localStorage.removeItem('auth')
       this.$reset()
       userStore.$reset()
+      useGoodReadsImportStore().$reset()
 
       // Then try to call logout API (ignore errors since we already cleared local data)
       if (token) {

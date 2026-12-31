@@ -2,14 +2,14 @@
   <q-dialog v-model="isOpen">
     <q-card style="max-width: 95vw; width: 500px">
       <q-card-section class="row items-center q-pb-none">
-        <div class="text-h6">{{ $t(fromSkoob ? 'skoob.import-title' : 'import-goodreads-title') }}</div>
+        <div class="text-h6">{{ $t(pasted ? 'paste-list.title' : fromSkoob ? 'skoob.import-title' : 'import-goodreads-title') }}</div>
         <q-space />
         <q-btn v-close-popup dense flat icon="close" round />
       </q-card-section>
 
       <q-card-section>
         <!-- Instructions -->
-        <div v-if="!current && !fromSkoob" class="q-mb-md">
+        <div v-if="!current && !fromSkoob && !pasted" class="q-mb-md">
           <p class="text-body2 q-mb-sm">{{ $t('import-goodreads-instructions') }}</p>
 
           <!-- Step-by-step with visual guide -->
@@ -58,7 +58,7 @@
         </div>
 
         <!-- File Upload -->
-        <div v-if="!current">
+        <div v-if="!current && !pasted">
           <q-file
             v-model="selectedFile"
             accept=".csv"
@@ -86,7 +86,7 @@
         </div>
 
         <!-- Import Progress -->
-        <div v-else-if="current.active" aria-live="polite" class="q-pa-md text-center">
+        <div v-else-if="current?.active" aria-live="polite" class="q-pa-md text-center">
           <div class="text-h6 q-mb-md">{{ $t('import-in-progress') }}</div>
           <q-linear-progress :aria-label="$t('import-in-progress')" color="primary" rounded size="12px" :value="current.processed / current.total" />
           <div class="q-mt-sm">{{ $t('import-progress', { processed: current.processed, total: current.total }) }}</div>
@@ -95,7 +95,7 @@
         </div>
 
         <!-- Import Results -->
-        <div v-else>
+        <div v-else-if="current">
           <div class="text-center q-pa-md">
             <q-icon color="positive" name="check_circle" size="60px" />
 
@@ -122,10 +122,10 @@
                 </q-item>
                 <q-item v-if="current.failed > 0">
                   <q-item-section avatar>
-                    <q-icon color="negative" name="error" />
+                    <q-icon :color="pasted ? 'warning' : 'negative'" :name="pasted ? 'help' : 'error'" />
                   </q-item-section>
                   <q-item-section>
-                    <q-item-label>{{ $t('import-result.failed', current.failed) }}</q-item-label>
+                    <q-item-label>{{ $t(pasted ? 'paste-list.unresolved' : 'import-result.failed', current.failed) }}</q-item-label>
                     <ul v-if="current.failed_titles" class="failed-titles q-mb-none q-mt-xs q-pl-md text-caption text-left">
                       <li v-for="(title, index) in current.failed_titles" :key="index">{{ failedTitle(title) }}</li>
                     </ul>
@@ -134,7 +134,18 @@
               </q-list>
             </div>
 
-            <q-btn class="q-mt-md" color="primary" :label="$t('close')" unelevated @click="isOpen = false" />
+            <div class="column q-gutter-sm q-mt-md">
+              <q-btn
+                v-if="pasted && current.failed > 0"
+                color="primary"
+                :label="$t('paste-list.resolve')"
+                no-caps
+                unelevated
+                @click="isOpen = false"
+              />
+              <q-btn v-else color="primary" :label="$t('close')" unelevated @click="isOpen = false" />
+              <q-btn v-if="$route.path !== '/home'" color="primary" flat :label="$t('paste-list.see-shelf')" no-caps to="/home" />
+            </div>
           </div>
         </div>
       </q-card-section>
@@ -151,6 +162,7 @@ import { useI18n } from 'vue-i18n'
 const props = defineProps<{
   modelValue: boolean
   fromSkoob?: boolean // /skoob has its own steps
+  pasted?: boolean // a list pasted in PasteBookList, which has its own field
 }>()
 
 const emit = defineEmits<{

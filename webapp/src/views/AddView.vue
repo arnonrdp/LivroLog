@@ -21,6 +21,16 @@
       </q-input>
     </q-form>
 
+    <q-expansion-item
+      class="paste-list q-mt-md q-mx-auto"
+      data-testid="paste-list"
+      :default-opened="importStore.unresolved.length > 0"
+      icon="playlist_add"
+      :label="$t('paste-list.title')"
+    >
+      <PasteBookList class="q-pa-md" />
+    </q-expansion-item>
+
     <TheLoading v-show="isSearching" />
 
     <section class="items-baseline justify-center row">
@@ -101,11 +111,12 @@
 </template>
 
 <script setup lang="ts">
+import PasteBookList from '@/components/add/PasteBookList.vue'
 import TheLoading from '@/components/add/TheLoading.vue'
 import BookCoverPlaceholder from '@/components/common/BookCoverPlaceholder.vue'
 import BookDialog from '@/components/home/BookDialog.vue'
 import type { Book } from '@/models'
-import { useBookStore, useUserBookStore, useUserStore } from '@/stores'
+import { useBookStore, useGoodReadsImportStore, useUserBookStore, useUserStore } from '@/stores'
 import api from '@/utils/axios'
 import { trackShelfSize } from '@/utils/trackShelfSize'
 import { Notify } from 'quasar'
@@ -117,6 +128,7 @@ const { t } = useI18n()
 const router = useRouter()
 
 const bookStore = useBookStore()
+const importStore = useGoodReadsImportStore()
 const userBookStore = useUserBookStore()
 const userStore = useUserStore()
 
@@ -224,6 +236,9 @@ function showBookReviews(book: Book) {
 </script>
 
 <style scoped lang="sass">
+.paste-list
+  max-width: 32rem
+
 figure
   & button
     opacity: 0

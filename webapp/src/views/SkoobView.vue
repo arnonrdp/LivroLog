@@ -4,45 +4,68 @@
     <h1 class="text-h4 text-weight-medium q-mt-md q-mb-sm">{{ $t('skoob.title') }}</h1>
     <p class="text-body1">{{ $t('skoob.intro') }}</p>
 
-    <div v-if="$q.platform.is.mobile" class="q-mb-md">
-      <p class="q-mb-sm text-grey-8">{{ $t('skoob.on-phone') }}</p>
-      <q-btn
-        class="full-width"
-        color="primary"
-        :icon="canShare ? 'share' : 'content_copy'"
-        :label="canShare ? $t('skoob.share-button') : $t('copy-link')"
-        no-caps
-        outline
-        @click="sendLink"
-      />
+    <p v-if="!authStore.isAuthenticated" class="text-grey-8">{{ $t('skoob.account-needed') }}</p>
+
+    <!-- The way that works on the reader's device comes first -->
+    <div class="column" :class="{ reverse: !$q.platform.is.mobile }">
+      <section class="q-mb-xl">
+        <h2 class="text-h6 q-mt-none q-mb-sm">{{ $t('skoob.list-title') }}</h2>
+        <PasteBookList />
+      </section>
+
+      <section class="q-mb-xl">
+        <h2 class="text-h6 q-mt-none q-mb-sm">{{ $t('skoob.computer-title') }}</h2>
+        <p>{{ $t('skoob.computer-desc') }}</p>
+
+        <div v-if="$q.platform.is.mobile" class="q-mb-md">
+          <p class="q-mb-sm text-grey-8">{{ $t('skoob.on-phone') }}</p>
+          <q-btn
+            class="full-width"
+            color="primary"
+            :icon="canShare ? 'share' : 'content_copy'"
+            :label="canShare ? $t('skoob.share-button') : $t('copy-link')"
+            no-caps
+            outline
+            @click="sendLink"
+          />
+        </div>
+
+        <ol class="q-pl-md text-body1">
+          <li class="q-mb-md">
+            <strong>{{ $t('skoob.step-1-title') }}</strong>
+            <div>{{ $t('skoob.step-1-desc') }}</div>
+            <q-btn
+              class="q-mt-xs"
+              color="primary"
+              flat
+              :href="EXTENSION_URL"
+              icon-right="open_in_new"
+              :label="$t('skoob.extension-button')"
+              no-caps
+              rel="noopener"
+              target="_blank"
+            />
+          </li>
+          <li v-for="step in [2, 3, 4]" :key="step" class="q-mb-md">
+            <strong>{{ $t(`skoob.step-${step}-title`) }}</strong>
+            <div>{{ $t(`skoob.step-${step}-desc`) }}</div>
+          </li>
+        </ol>
+
+        <q-btn
+          class="full-width"
+          color="primary"
+          icon="upload"
+          :label="$t('skoob.import-button')"
+          no-caps
+          size="lg"
+          unelevated
+          @click="startImport"
+        />
+      </section>
     </div>
 
-    <ol class="q-pl-md text-body1">
-      <li class="q-mb-md">
-        <strong>{{ $t('skoob.step-1-title') }}</strong>
-        <div>{{ $t('skoob.step-1-desc') }}</div>
-        <q-btn
-          class="q-mt-xs"
-          color="primary"
-          flat
-          :href="EXTENSION_URL"
-          icon-right="open_in_new"
-          :label="$t('skoob.extension-button')"
-          no-caps
-          rel="noopener"
-          target="_blank"
-        />
-      </li>
-      <li v-for="step in [2, 3, 4]" :key="step" class="q-mb-md">
-        <strong>{{ $t(`skoob.step-${step}-title`) }}</strong>
-        <div>{{ $t(`skoob.step-${step}-desc`) }}</div>
-      </li>
-    </ol>
-
-    <q-btn class="full-width" color="primary" icon="upload" :label="$t('skoob.import-button')" no-caps size="lg" unelevated @click="startImport" />
-    <p v-if="!authStore.isAuthenticated" class="q-mt-sm text-center text-grey-8">{{ $t('skoob.account-needed') }}</p>
-
-    <h2 class="text-h6 q-mt-xl q-mb-sm">{{ $t('skoob.what-comes-title') }}</h2>
+    <h2 class="text-h6 q-mt-none q-mb-sm">{{ $t('skoob.what-comes-title') }}</h2>
     <p>{{ $t('skoob.what-comes') }}</p>
     <p class="text-grey-8">{{ $t('skoob.third-party') }}</p>
 
@@ -51,6 +74,7 @@
 </template>
 
 <script setup lang="ts">
+import PasteBookList from '@/components/add/PasteBookList.vue'
 import GoodReadsImportDialog from '@/components/home/GoodReadsImportDialog.vue'
 import { useAuthStore } from '@/stores'
 import { copyToClipboard, useMeta, useQuasar } from 'quasar'

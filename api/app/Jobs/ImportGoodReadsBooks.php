@@ -107,7 +107,8 @@ class ImportGoodReadsBooks implements ShouldQueue
         }
 
         if ($result === GoodReadsImportService::FAILED) {
-            $title = trim($this->import->rows[$index]['Title'] ?? '');
+            $row = $this->import->rows[$index];
+            $title = trim($row['Pasted'] ?? $row['Title'] ?? '');
             // Without a title, the line in the file (the first one is the header)
             $this->import->failed_titles = [...$this->import->failed_titles ?? [], $title !== '' ? $title : '#'.($index + 2)];
         }

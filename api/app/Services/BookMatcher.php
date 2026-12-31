@@ -357,10 +357,10 @@ class BookMatcher
 
     private static function allBySameAuthor(array $books): bool
     {
-        $authors = array_map(fn (mixed $book) => (string) ($book['authors'] ?? ''), $books);
+        $authors = array_values(array_filter(array_map(fn (mixed $book) => (string) ($book['authors'] ?? ''), $books), fn (string $author) => ! self::isBlank($author)));
 
         foreach ($authors as $author) {
-            if (! self::isBlank($author) && ! self::isBlank($authors[0]) && ! self::sameAuthor($authors[0], $author)) {
+            if (! self::sameAuthor($authors[0], $author)) {
                 return false;
             }
         }

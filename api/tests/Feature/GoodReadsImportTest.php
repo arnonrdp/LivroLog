@@ -158,6 +158,50 @@ class GoodReadsImportTest extends TestCase
         $this->assertCount(2, $this->user->books);
     }
 
+    private function paste(string $list, string $status = 'read'): TestResponse
+    {
+        return $this->postJson('/user/goodreads-imports', ['list' => $list, 'reading_status' => $status]);
+    }
+
+    public function test_pasted_list_goes_to_the_shelf_with_the_chosen_status(): void
+    {
+        $this->fakeGoogle([
+            'intitle:"1984"' => [$this->volume('1984', 'George Orwell', '9788535914849')],
+            'intitle:"Sapiens - Uma breve história da humanidade"' => [$this->volume('Sapiens', 'Yuval Noah Harari', '9788525432186', 'pt-BR', ['subtitle' => 'Uma breve história da humanidade'])],
+            'intitle:"Torto Arado"' => [$this->volume('Torto Arado', 'Itamar Vieira Junior', '9786580309313')],
+        ]);
+
+        $this->paste("1. Dom Casmurro – Machado de Assis\r\n\n• 1984\n- Torto Arado\tItamar Vieira Junior\nSapiens - Uma breve história da humanidade - Yuval Noah Harari\n---\nDom Casmurro - Machado de Assis", 'reading')->assertAccepted();
+
+        $this->assertEqualsCanonicalizing(['Dom Casmurro', '1984', 'Torto Arado', 'Sapiens'], $this->user->books()->pluck('title')->all());
+        $this->assertSame(['reading'], $this->user->books()->pluck('reading_status')->unique()->values()->all());
+        $this->getJson('/user/goodreads-imports/latest')->assertJson(['import' => ['total' => 5, 'imported' => 4, 'skipped' => 1, 'failed' => 0]]);
+        $this->assertSame(0, Review::count());
+    }
+
+    public function test_pasted_line_in_doubt_or_not_found_is_left_to_the_reader(): void
+    {
+        // Our catalogue knows one "Verity", the API knows that there are two
+        Book::factory()->create(['title' => 'Verity', 'authors' => 'Colleen Hoover', 'isbn' => '9788501117847']);
+        $this->fakeGoogle(['intitle:"Verity"' => [$this->volume('Verity', 'Colleen Hoover', '9788501117847'), $this->volume('Verity', 'Janice Hardy', '9780061747946')]]);
+        $books = Book::count();
+
+        $this->paste("Verity\nUm livro que não existe - Ninguém", 'want_to_read')->assertAccepted();
+
+        $this->getJson('/user/goodreads-imports/latest')->assertJson(['import' => ['imported' => 0, 'failed_titles' => ['Verity', 'Um livro que não existe - Ninguém']]]);
+        $this->assertSame([0, $books], [$this->user->books()->count(), Book::count()]);
+    }
+
+    public function test_pasted_list_needs_a_status_and_a_reasonable_size(): void
+    {
+        $this->paste("\n - \n")->assertUnprocessable();
+        $this->paste(str_repeat("Duna\n", 201))->assertUnprocessable();
+        $this->paste('Duna', 'devoured')->assertUnprocessable();
+        $this->postJson('/user/goodreads-imports', ['list' => 'Duna'])->assertUnprocessable();
+        $this->postJson('/user/goodreads-imports', ['list' => ['Duna'], 'reading_status' => 'read'])->assertUnprocessable();
+        $this->postJson('/user/goodreads-imports')->assertUnprocessable();
+    }
+
     #[DataProvider('halfStars')]
     public function test_half_stars_are_rounded_down_but_never_to_nothing(string $csv, int $rating): void
     {

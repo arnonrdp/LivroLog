@@ -14,7 +14,7 @@ class SocialMediaCrawlerMiddleware
 {
     // Pages of the webapp that people share, as [title, description]
     private const STATIC_PAGES = [
-        'skoob' => ['Traga sua estante do Skoob | LivroLog', 'Passo a passo para levar seus livros, notas e resenhas do Skoob para o LivroLog.'],
+        'skoob' => ['Traga sua estante do Skoob | LivroLog', 'Dois jeitos de levar seus livros do Skoob para o LivroLog: colando uma lista no celular ou com uma extensão no computador.'],
         'search' => ['Pesquise por livros | LivroLog', 'Encontre livros por título, autor ou ISBN e coloque na sua estante.'],
     ];
 

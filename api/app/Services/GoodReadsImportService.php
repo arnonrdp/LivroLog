@@ -29,6 +29,7 @@ class GoodReadsImportService
      *
      * An API that is down or over its limit did not say the book does not exist: the row is
      * postponed, and only the last try gives up on the APIs and uses the row's own data.
+     * A pasted line has no data of its own, so without a sure match it fails and the reader chooses.
      */
     public function importRow(User $user, array $row, bool $lastTry = false): string
     {
@@ -42,7 +43,7 @@ class GoodReadsImportService
             $book = $this->findOrCreateBook($user, $title, trim($row['Author'] ?? ''), $this->isbn($row), $this->asin($row), $row, $lastTry);
 
             if (! $book) {
-                return self::POSTPONED;
+                return $book === false ? self::FAILED : self::POSTPONED;
             }
 
             $alreadyOnShelf = $user->books()->where('books.id', $book->id)->exists();
@@ -80,7 +81,7 @@ class GoodReadsImportService
         return match ($shelf) {
             'to_read' => 'want_to_read',
             'currently_reading' => 'reading',
-            'read', 'abandoned', 'on_hold', 're_reading' => $shelf,
+            'want_to_read', 'reading', 'read', 'abandoned', 'on_hold', 're_reading' => $shelf,
             // No such column, or a shelf the reader named themselves: a date or a rating tells it was read
             default => $looksRead ? 'read' : 'want_to_read',
         };
@@ -147,10 +148,24 @@ class GoodReadsImportService
 
     /**
      * The book from our catalogue, from the book APIs or, when nobody knows it, from the row itself.
-     * Null when an API could not answer and there is still time to ask again.
+     * Null when an API could not answer and there is still time to ask again; false for a
+     * pasted line that is nobody's or could be more than one book.
      */
-    private function findOrCreateBook(User $user, string $title, string $author, ?string $isbn, ?string $asin, array $row, bool $lastTry): ?Book
+    private function findOrCreateBook(User $user, string $title, string $author, ?string $isbn, ?string $asin, array $row, bool $lastTry): Book|false|null
     {
+        $pasted = isset($row['Pasted']);
+        $found = null;
+
+        // Our catalogue may know only one of the two authors of a title, so a title alone asks the APIs first
+        if ($pasted && $author === '') {
+            [$found, $allAnswered] = $this->searchApis($title, '', null, null);
+            $author = trim(explode(',', $found['authors'] ?? '')[0]);
+
+            if ($author === '') {
+                return $allAnswered || $lastTry ? false : null;
+            }
+        }
+
         // The file did not say which edition it is, so the Brazilian one is the best guess
         $brazilian = fn (mixed $book) => ! $isbn && ! $asin && BookMatcher::isForeignEdition($book)
             ? $this->brazilian->find($this->plainTitle($title), $author)
@@ -162,7 +177,9 @@ class GoodReadsImportService
             return $edition ? $this->bookFromApi($edition, $author, null) : $book;
         }
 
-        [$found, $allAnswered, $isbn] = $this->searchApis($title, $author, $isbn, $asin);
+        if (! $found) {
+            [$found, $allAnswered, $isbn] = $this->searchApis($title, $author, $isbn, $asin);
+        }
 
         if ($found) {
             $found = $brazilian($found) ?? $found;
@@ -170,7 +187,11 @@ class GoodReadsImportService
             return $this->bookFromApi($found, $author, $isbn);
         }
 
-        return $allAnswered || $lastTry ? $this->bookFromRow($title, $author, $isbn, $asin, $row) : null;
+        if (! $allAnswered && ! $lastTry) {
+            return null;
+        }
+
+        return $pasted ? false : $this->bookFromRow($title, $author, $isbn, $asin, $row);
     }
 
     private function findInCatalogue(User $user, string $title, string $author, ?string $isbn, ?string $asin): ?Book

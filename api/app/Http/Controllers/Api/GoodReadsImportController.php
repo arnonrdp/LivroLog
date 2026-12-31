@@ -18,12 +18,15 @@ class GoodReadsImportController extends Controller
     // Only what the import reads is stored; Private Notes and the rest never leave the request
     private const COLUMNS = [...self::REQUIRED_COLUMNS, 'ISBN', 'ISBN13', 'My Rating', 'Date Read', 'Exclusive Shelf', 'My Review', 'Spoiler', 'Subtitle', 'Publisher', 'Number of Pages', 'Year Published', 'Original Publication Year'];
 
+    private const MAX_LINES = 200;
+
     /**
-     * Upload a GoodReads CSV file and queue its import.
+     * Queue the import of a GoodReads CSV file or of a pasted list of books.
      *
      * @OA\Post(
      *     path="/user/goodreads-imports",
-     *     summary="Start importing a GoodReads CSV",
+     *     summary="Start importing a GoodReads CSV or a pasted list",
+     *     description="A line of the list that matches no book, or more than one, is not guessed: it comes back in failed_titles.",
      *     tags={"Books"},
      *     security={{"bearerAuth": {}}},
      *
@@ -33,7 +36,12 @@ class GoodReadsImportController extends Controller
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *
-     *             @OA\Schema(required={"file"}, @OA\Property(property="file", type="string", format="binary"))
+     *             @OA\Schema(
+     *
+     *                 @OA\Property(property="file", type="string", format="binary", description="Required without list"),
+     *                 @OA\Property(property="list", type="string", example="Torto Arado - Itamar Vieira Junior", description="One title per line, up to 200, with the author after a dash if known"),
+     *                 @OA\Property(property="reading_status", type="string", enum={"want_to_read","reading","read","abandoned","on_hold","re_reading"}, description="For every book of the list")
+     *             )
      *         )
      *     ),
      *
@@ -46,7 +54,15 @@ class GoodReadsImportController extends Controller
     {
         $validator = Validator::make($request->all(), [
             // A CSV with long reviews is often detected as plain text
-            'file' => 'required|file|mimes:csv,txt|max:10240', // Max 10MB
+            'file' => 'required_without:list|file|mimes:csv,txt|max:10240', // Max 10MB
+            'list' => ['required_without:file', 'string', 'max:20000', function (string $attribute, mixed $value, \Closure $fail) {
+                $lines = is_string($value) ? count($this->parseList($value, '')) : 0;
+
+                if ($lines < 1 || $lines > self::MAX_LINES) {
+                    $fail('The list must have from 1 to '.self::MAX_LINES.' titles.');
+                }
+            }],
+            'reading_status' => 'required_with:list|in:want_to_read,reading,read,abandoned,on_hold,re_reading',
         ]);
 
         if ($validator->fails()) {
@@ -65,7 +81,9 @@ class GoodReadsImportController extends Controller
             ], 409);
         }
 
-        $csvData = $this->parseCsv($request->file('file'));
+        $csvData = $request->hasFile('file')
+            ? $this->parseCsv($request->file('file'))
+            : ['valid' => true, 'data' => $this->parseList($request->input('list'), $request->input('reading_status'))];
 
         if (! $csvData['valid']) {
             return response()->json([
@@ -110,6 +128,31 @@ class GoodReadsImportController extends Controller
             ->select(['id', 'user_id', 'total', 'processed', 'imported', 'skipped', 'failed', 'postponed', 'failed_titles', 'updated_at'])
             ->latest('id')
             ->first();
+    }
+
+    /**
+     * "Torto Arado - Itamar Vieira Junior", one per line, as rows of the CSV. "Pasted" keeps the
+     * line as it was written, to give it back when the book is not found.
+     */
+    private function parseList(string $list, string $status): array
+    {
+        $rows = [];
+
+        foreach (preg_split('/\R/u', $list) ?: [] as $line) {
+            // Bullets and "1." of a numbered list, but not the title "1984"
+            $line = trim(preg_replace('/^\s*(?:[-–—•*·]|\d{1,3}[.)])\s+/u', '', $line));
+
+            if (! preg_match('/[\p{L}\p{N}]/u', $line)) {
+                continue;
+            }
+
+            // The last dash: "Sapiens - Uma breve história - Yuval Noah Harari"
+            [$title, $author] = preg_match('/^(.*\S)(?:\s+[-–—]\s+|\s*\t\s*)(\S.*)$/u', $line, $parts) ? [$parts[1], $parts[2]] : [$line, ''];
+
+            $rows[] = ['Title' => $title, 'Author' => $author, 'Exclusive Shelf' => $status, 'Pasted' => $line];
+        }
+
+        return $rows;
     }
 
     /**
