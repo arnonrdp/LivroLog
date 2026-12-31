@@ -288,7 +288,7 @@
   "import-goodreads-title": "GoodReads'tan Kitapları İçe Aktarın",
   "import-in-progress": "Kitapların içe aktarılıyor",
   "import-keeps-running": "Bu pencereyi kapatabilirsin. İçe aktarma devam eder; LivroLog'da olmayan kitaplar biraz daha uzun sürer.",
-  "import-note": "Tekrarlanan kitaplar atlanacaktır. \nİçe aktarma işlemi kitaplığınızın boyutuna bağlı olarak birkaç dakika sürebilir.",
+  "import-note": "Tekrarlanan kitaplar atlanacaktır. \nİçe aktarma işlemi kitaplığınızın boyutuna bağlı olarak birkaç dakika sürebilir. \nPuanlar ve incelemeler herkese açık olarak içe aktarılır.",
   "import-progress": "{total} kitaptan {processed} tanesi",
   "import-step-1-desc": "GoodReads 'İçe ve dışa aktarma' sayfasını yeni bir sekmede açmak için aşağıdaki düğmeyi tıklayın",
   "import-step-1-title": "GoodReads dışa aktarma sayfasına gidin",

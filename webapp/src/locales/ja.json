@@ -288,7 +288,7 @@
   "import-goodreads-title": "GoodReads から書籍をインポートする",
   "import-in-progress": "本をインポートしています",
   "import-keeps-running": "このウィンドウは閉じてもかまいません。インポートは続きます。LivroLogにまだない本は少し時間がかかります。",
-  "import-note": "重複する本はスキップされます。\nライブラリのサイズによっては、インポートに数分かかる場合があります。",
+  "import-note": "重複する本はスキップされます。\nライブラリのサイズによっては、インポートに数分かかる場合があります。\n評価とレビューは公開としてインポートされます。",
   "import-progress": "{total}冊中{processed}冊",
   "import-step-1-desc": "下のボタンをクリックして、GoodReads の「インポートとエクスポート」ページを新しいタブで開きます",
   "import-step-1-title": "GoodReads エクスポート ページに移動する",

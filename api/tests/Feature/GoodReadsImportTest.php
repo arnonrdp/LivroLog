@@ -101,7 +101,7 @@ class GoodReadsImportTest extends TestCase
         ];
     }
 
-    public function test_rating_and_review_are_imported_as_a_private_review(): void
+    public function test_rating_and_review_are_imported_as_a_public_review(): void
     {
         $this->import($this->row(['My Rating' => '4', 'My Review' => 'Capitu &amp; Bentinho<br/>"Olhos de ressaca"', 'Spoiler' => 'true']));
 
@@ -110,7 +110,7 @@ class GoodReadsImportTest extends TestCase
         $this->assertSame($this->book->id, $review->book_id);
         $this->assertSame(4, $review->rating);
         $this->assertSame("Capitu & Bentinho\n\"Olhos de ressaca\"", $review->content);
-        $this->assertSame('private', $review->visibility_level);
+        $this->assertSame('public', $review->visibility_level);
         $this->assertTrue($review->is_spoiler);
     }
 
@@ -162,7 +162,8 @@ class GoodReadsImportTest extends TestCase
 
     public function test_private_reviews_do_not_reach_other_readers(): void
     {
-        $this->import($this->row(['My Rating' => '1', 'My Review' => 'Segredo']));
+        $this->user->books()->attach($this->book->id, ['added_at' => now()]);
+        Review::factory()->create(['user_id' => $this->user->id, 'book_id' => $this->book->id, 'visibility_level' => 'private']);
 
         $this->getJson("/user/books/{$this->book->id}")->assertOk()->assertJsonCount(1, 'reviews');
 

@@ -287,7 +287,7 @@
   "import-goodreads-title": "Import Books from GoodReads",
   "import-in-progress": "Importing your books",
   "import-keeps-running": "You can close this window. The import keeps running, and books new to LivroLog take a little longer.",
-  "import-note": "Duplicate books will be skipped. Import may take a few minutes depending on your library size.",
+  "import-note": "Duplicate books will be skipped. Import may take a few minutes depending on your library size. Ratings and reviews are imported as public.",
   "import-progress": "{processed} of {total} books",
   "import-step-1-desc": "Click the button below to open GoodReads 'Import and export' page in a new tab",
   "import-step-1-title": "Go to GoodReads export page",

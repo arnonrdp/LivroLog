@@ -287,7 +287,7 @@
   "import-goodreads-title": "Importar Livros do GoodReads",
   "import-in-progress": "Importando seus livros",
   "import-keeps-running": "Você pode fechar esta janela. A importação continua, e livros novos demoram um pouco mais.",
-  "import-note": "Livros duplicados serão ignorados. A importação pode levar alguns minutos dependendo do tamanho da sua biblioteca.",
+  "import-note": "Livros duplicados serão ignorados. A importação pode levar alguns minutos dependendo do tamanho da sua biblioteca. Notas e resenhas entram como públicas.",
   "import-progress": "{processed} de {total} livros",
   "import-step-1-desc": "Clique no botão abaixo para abrir a página 'Import and export' do GoodReads em uma nova aba",
   "import-step-1-title": "Acesse a página de exportação do GoodReads",
@@ -544,7 +544,7 @@
     "step-4-title": "Importe no LivroLog",
     "third-party": "A extensão é feita por terceiros, sem vínculo com o LivroLog ou com o Skoob, e pode mudar ou parar de funcionar.",
     "title": "Traga sua estante do Skoob",
-    "what-comes": "Os livros, a situação de leitura, as datas, as notas e as resenhas que estiverem no arquivo. As resenhas entram como privadas, e nada do que já está na sua estante é alterado.",
+    "what-comes": "Os livros, a situação de leitura, as datas, as notas e as resenhas que estiverem no arquivo. As notas e as resenhas entram como públicas, e nada do que já está na sua estante é alterado.",
     "what-comes-title": "O que vem para cá"
   },
   "sort": "Ordenar livros por",

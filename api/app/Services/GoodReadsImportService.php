@@ -93,7 +93,7 @@ class GoodReadsImportService
 
     /**
      * Reviews need a rating here, so a text without stars (GoodReads exports 0) is not imported.
-     * They arrive private: publishing years of old reviews at once is the reader's call.
+     * They arrive public, like the ones written here; the import screen says so.
      */
     private function importReview(User $user, Book $book, array $row): void
     {
@@ -109,7 +109,7 @@ class GoodReadsImportService
         Review::firstOrCreate(['user_id' => $user->id, 'book_id' => $book->id], [
             'content' => $content,
             'rating' => $rating,
-            'visibility_level' => 'private',
+            'visibility_level' => 'public',
             'is_spoiler' => filter_var($row['Spoiler'] ?? false, FILTER_VALIDATE_BOOLEAN),
         ]);
     }
