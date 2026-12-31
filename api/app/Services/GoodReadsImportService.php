@@ -33,7 +33,7 @@ class GoodReadsImportService
         }
 
         try {
-            $book = $this->findOrCreateBook($user, $title, trim($row['Author'] ?? ''), $this->isbn($row), $row);
+            $book = $this->findOrCreateBook($user, $title, trim($row['Author'] ?? ''), $this->isbn($row), $this->asin($row), $row);
 
             $alreadyOnShelf = $user->books()->where('books.id', $book->id)->exists();
 
@@ -43,7 +43,7 @@ class GoodReadsImportService
                 $user->books()->attach($book->id, [
                     'added_at' => now(),
                     'read_at' => $readAt,
-                    'reading_status' => $this->readingStatus($row['Exclusive Shelf'] ?? '', $readAt !== null),
+                    'reading_status' => $this->readingStatus($row['Exclusive Shelf'] ?? '', $readAt !== null || (float) ($row['My Rating'] ?? 0) > 0),
                 ]);
             }
 
@@ -63,7 +63,7 @@ class GoodReadsImportService
     /**
      * The date alone is not enough: GoodReads leaves Date Read empty on most read books.
      */
-    private function readingStatus(string $shelf, bool $hasReadDate): string
+    private function readingStatus(string $shelf, bool $looksRead): string
     {
         $shelf = strtr(strtolower(trim($shelf)), '- ', '__');
 
@@ -71,8 +71,8 @@ class GoodReadsImportService
             'to_read' => 'want_to_read',
             'currently_reading' => 'reading',
             'read', 'abandoned', 'on_hold', 're_reading' => $shelf,
-            // No such column, or a shelf the reader named themselves
-            default => $hasReadDate ? 'read' : 'want_to_read',
+            // No such column, or a shelf the reader named themselves: a date or a rating tells it was read
+            default => $looksRead ? 'read' : 'want_to_read',
         };
     }
 
@@ -112,32 +112,45 @@ class GoodReadsImportService
     }
 
     /**
-     * GoodReads wraps ISBNs as ="..." and writes ="" when there is none
+     * Skoob exporters write 0 when there is no ISBN, and GoodReads wraps it as ="..."
      */
-    private function isbn(array $row): string
+    private function isbn(array $row): ?string
     {
-        $clean = fn (string $isbn): string => preg_replace('/[^0-9X]/i', '', $isbn);
+        return BookMatcher::isbn13($row['ISBN13'] ?? null) ?? BookMatcher::isbn13($row['ISBN'] ?? null);
+    }
 
-        return $clean($row['ISBN13'] ?? '') ?: $clean($row['ISBN'] ?? '');
+    /**
+     * Kindle books have no ISBN, so Skoob exporters put the ASIN in its column
+     */
+    private function asin(array $row): ?string
+    {
+        foreach ([$row['ISBN13'] ?? '', $row['ISBN'] ?? ''] as $code) {
+            if (preg_match('/^\W*(B[0-9A-Z]{9})\W*$/i', $code, $match)) {
+                return strtoupper($match[1]);
+            }
+        }
+
+        return null;
     }
 
     /**
      * The book from our catalogue, from the book APIs or, when nobody knows it, from the row itself
      */
-    private function findOrCreateBook(User $user, string $title, string $author, string $isbn, array $row): Book
+    private function findOrCreateBook(User $user, string $title, string $author, ?string $isbn, ?string $asin, array $row): Book
     {
-        if ($book = $this->findInCatalogue($user, $title, $author, $isbn)) {
+        if ($book = $this->findInCatalogue($user, $title, $author, $isbn, $asin)) {
             return $book;
         }
 
-        $found = $this->searchApis($title, $author, $isbn);
+        $found = $this->searchApis($title, $author, $isbn, $asin);
 
-        return $found ? $this->bookFromApi($found) : $this->bookFromRow($title, $author, $isbn, $row);
+        return $found ? $this->bookFromApi($found) : $this->bookFromRow($title, $author, $isbn, $asin, $row);
     }
 
-    private function findInCatalogue(User $user, string $title, string $author, string $isbn): ?Book
+    private function findInCatalogue(User $user, string $title, string $author, ?string $isbn, ?string $asin): ?Book
     {
-        $book = BookMatcher::best(Book::whereIn('isbn', BookMatcher::isbnForms($isbn))->get(), $title, $author, $isbn);
+        $book = BookMatcher::best(Book::whereIn('isbn', BookMatcher::isbnForms($isbn))->get(), $title, $author, $isbn)
+            ?? ($asin ? Book::where('amazon_asin', $asin)->get()->first(fn (Book $book) => BookMatcher::plausible($book, $title, $author)) : null);
 
         if ($book) {
             return $book;
@@ -169,17 +182,27 @@ class GoodReadsImportService
     /**
      * Ask each API by ISBN and then by title and author, until one has the right book
      */
-    private function searchApis(string $title, string $author, string $isbn): ?array
+    private function searchApis(string $title, string $author, ?string $isbn, ?string $asin): ?array
     {
         $plainTitle = $this->plainTitle($title);
 
         $searches = [[trim("{$plainTitle} {$author}"), ['title' => $plainTitle, 'author' => $author]]];
 
-        if (BookMatcher::isbn13($isbn)) {
+        if ($isbn) {
             array_unshift($searches, [$isbn, []]);
         }
 
-        foreach ([$this->amazon->create(), $this->google] as $api) {
+        $amazon = $this->amazon->create();
+
+        if ($asin) {
+            $book = $amazon->getItems([$asin], ['region' => 'BR'])['books'][0] ?? null;
+
+            if ($book && BookMatcher::plausible($book, $title, $author)) {
+                return $book;
+            }
+        }
+
+        foreach ([$amazon, $this->google] as $api) {
             foreach ($searches as [$query, $options]) {
                 $result = $api->search($query, ['region' => 'BR', 'pages' => 1, ...$options]);
                 $match = BookMatcher::best($result['books'], $title, $author, $isbn);
@@ -217,7 +240,7 @@ class GoodReadsImportService
         ]);
     }
 
-    private function bookFromRow(string $title, string $author, string $isbn, array $row): Book
+    private function bookFromRow(string $title, string $author, ?string $isbn, ?string $asin, array $row): Book
     {
         $forms = BookMatcher::isbnForms($isbn);
         $pages = (int) ($row['Number of Pages'] ?? 0);
@@ -226,11 +249,12 @@ class GoodReadsImportService
             'title' => $title,
             'subtitle' => trim($row['Subtitle'] ?? ''),
             'authors' => $author,
-            // A number that is already on another book is a mistake in the file
+            // A code that is already on another book is a mistake in the file
             'isbn' => $forms && Book::whereIn('isbn', $forms)->doesntExist() ? $forms[0] : null,
             'publisher' => trim($row['Publisher'] ?? ''),
             'published_date' => $this->publishedDate(trim($row['Year Published'] ?? '') ?: trim($row['Original Publication Year'] ?? '')),
             'page_count' => $pages > 0 && $pages < 100000 ? $pages : null,
+            ...($asin && Book::where('amazon_asin', $asin)->doesntExist() ? ['amazon_asin' => $asin, 'asin_status' => 'completed', 'asin_processed_at' => now()] : []),
         ]);
     }
 

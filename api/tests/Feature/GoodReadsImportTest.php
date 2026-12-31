@@ -52,7 +52,7 @@ class GoodReadsImportTest extends TestCase
         Http::fake(function (Request $request) use ($answers) {
             foreach ($answers as $query => $volumes) {
                 if (str_contains($request['q'] ?? '', $query)) {
-                    return Http::response(['items' => array_map(fn (array $volume, int $i) => ['id' => "google{$i}", 'volumeInfo' => $volume], $volumes, array_keys($volumes))]);
+                    return Http::response(['items' => array_map(fn (array $volume) => ['id' => 'g'.$volume['industryIdentifiers'][0]['identifier'], 'volumeInfo' => $volume], $volumes)]);
                 }
             }
 
@@ -303,7 +303,7 @@ class GoodReadsImportTest extends TestCase
         $this->import($this->row(['Title' => 'Vidas secas', 'Author' => 'Graciliano Ramos', 'ISBN' => '', 'ISBN13' => '']));
 
         $book = $this->user->books()->sole();
-        $this->assertSame(['9786555617924', 'Novo Século', '2024-01-01', 'google3'], [$book->isbn, $book->publisher, $book->published_date->format('Y-m-d'), $book->google_id]);
+        $this->assertSame(['9786555617924', 'Novo Século', '2024-01-01', 'g9786555617924'], [$book->isbn, $book->publisher, $book->published_date->format('Y-m-d'), $book->google_id]);
     }
 
     public function test_isbn_of_another_book_is_not_trusted(): void
@@ -350,6 +350,63 @@ class GoodReadsImportTest extends TestCase
 
         $this->assertSame($old->id, $this->user->books()->sole()->id);
         $this->assertSame(1, GoodReadsImport::sole()->skipped);
+    }
+
+    public function test_asin_is_kept_as_an_asin(): void
+    {
+        $kindle = Book::factory()->withAsin()->create(['title' => 'Não olhe!', 'authors' => 'FML Pepper', 'isbn' => null, 'amazon_asin' => 'B00FFIVIPS']);
+
+        $this->import($this->row(['Title' => 'Não olhe! (Não pare! Livro 2)', 'Author' => 'FML Pepper', 'ISBN' => '="B00FFIVIPS"', 'ISBN13' => '']));
+        $this->assertSame($kindle->id, $this->user->books()->sole()->id);
+
+        $this->user->books()->detach();
+        $this->import($this->row(['Title' => 'Love in The Dark', 'Author' => 'Ellie Morgan', 'ISBN' => 'B0CSHS5FM9', 'ISBN13' => '']));
+        $book = $this->user->books()->sole();
+        $this->assertSame([null, 'B0CSHS5FM9', 'completed'], [$book->isbn, $book->amazon_asin, $book->asin_status]);
+
+        // The number without its letters is what used to be searched
+        Http::assertNotSent(fn (Request $request) => str_contains($request['q'] ?? '', 'isbn:'));
+    }
+
+    public function test_file_from_skoob_library_exporter(): void
+    {
+        $this->fakeGoogle([
+            '9786580309320' => [$this->volume('Torto arado', 'Itamar Vieira Junior', '9786580309320')],
+            '9788576573135' => [$this->volume('Duna', 'Frank Herbert', '9788576573135')],
+            '9788554517793' => [$this->volume('O avesso da pele – Vencedor Jabuti 2021', 'Jeferson Tenório', '9788554517793')],
+            'intitle:"Vidas secas"' => [$this->volume('Vidas secas', 'Graciliano Ramos', '9786555617924')],
+        ]);
+
+        $this->upload(file_get_contents(base_path('tests/Fixtures/skoob-rhobernardi.csv')))->assertAccepted();
+
+        $this->assertSame([5, 0], [GoodReadsImport::sole()->imported, GoodReadsImport::sole()->failed]);
+        $shelf = $this->user->books()->get()->mapWithKeys(fn (Book $book) => [$book->title => [$book->authors, $book->pivot->reading_status, $book->pivot->read_at?->format('Y-m-d')]])->all();
+        $this->assertEquals([
+            'Torto arado' => ['Itamar Vieira Junior', 'read', '2023-03-09'],
+            'Vidas secas' => ['Graciliano Ramos', 'read', '2021-11-30'],
+            'Duna' => ['Frank Herbert', 'want_to_read', null],
+            'O avesso da pele – Vencedor Jabuti 2021' => ['Jeferson Tenório', 'reading', null],
+            'Conto só do Kindle' => [null, 'read', '2024-01-15'],
+        ], $shelf);
+        $this->assertSame([3, 4, 5], Review::orderBy('rating')->pluck('rating')->all());
+    }
+
+    public function test_file_from_arturcp_skoob_exporter(): void
+    {
+        $this->fakeGoogle([
+            '9786580309320' => [$this->volume('Torto arado', 'Itamar Vieira Junior', '9786580309320')],
+            'hora da estrela' => [$this->volume('A hora da estrela', 'Clarice Lispector', '9786555950236')],
+        ]);
+
+        $this->upload(file_get_contents(base_path('tests/Fixtures/skoob-arturcp.csv')))->assertAccepted();
+
+        $shelf = $this->user->books()->get()->mapWithKeys(fn (Book $book) => [$book->title => [$book->isbn, $book->publisher, $book->pivot->reading_status]])->all();
+        $this->assertEquals([
+            'Torto arado' => ['9786580309320', null, 'read'],
+            // This exporter has no shelf column, but nobody rates a book they still want to read
+            'A hora da estrela' => ['9786555950236', null, 'read'],
+            'Cordel do vento' => [null, 'Edição do autor', 'want_to_read'],
+        ], $shelf);
     }
 
     public function test_book_nobody_knows_is_created_from_the_row(): void

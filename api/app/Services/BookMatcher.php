@@ -225,9 +225,9 @@ class BookMatcher
     }
 
     /**
-     * Skoob and Google have wrong ISBNs, so the same number needs one more thing in common.
+     * Skoob and Google have wrong ISBNs, so the same ISBN or ASIN needs one more thing in common.
      */
-    private static function plausible(mixed $book, string $title, ?string $author): bool
+    public static function plausible(mixed $book, string $title, ?string $author): bool
     {
         if (self::isBlank($author) || self::isBlank($book['authors'] ?? null) || self::sameAuthor($author, $book['authors'])) {
             return true;
