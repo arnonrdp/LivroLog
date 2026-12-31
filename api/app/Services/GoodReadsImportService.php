@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Amazon\AmazonProviderFactory;
 use App\Services\Providers\GoogleBooksProvider;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 class GoodReadsImportService
@@ -32,7 +33,7 @@ class GoodReadsImportService
         }
 
         try {
-            $book = $this->findOrCreateBook($title, trim($row['Author'] ?? ''), $this->isbn($row), $row);
+            $book = $this->findOrCreateBook($user, $title, trim($row['Author'] ?? ''), $this->isbn($row), $row);
 
             $alreadyOnShelf = $user->books()->where('books.id', $book->id)->exists();
 
@@ -123,22 +124,9 @@ class GoodReadsImportService
     /**
      * The book from our catalogue, from the book APIs or, when nobody knows it, from the row itself
      */
-    private function findOrCreateBook(string $title, string $author, string $isbn, array $row): Book
+    private function findOrCreateBook(User $user, string $title, string $author, string $isbn, array $row): Book
     {
-        // Try finding by ISBN
-        if ($isbn !== '') {
-            $book = Book::where('isbn', $isbn)->first();
-            if ($book) {
-                return $book;
-            }
-        }
-
-        // Try finding by title + author
-        $book = Book::where('title', 'like', "%{$title}%")
-            ->where('authors', 'like', "%{$author}%")
-            ->first();
-
-        if ($book) {
+        if ($book = $this->findInCatalogue($user, $title, $author, $isbn)) {
             return $book;
         }
 
@@ -147,13 +135,43 @@ class GoodReadsImportService
         return $found ? $this->bookFromApi($found) : $this->bookFromRow($title, $author, $isbn, $row);
     }
 
+    private function findInCatalogue(User $user, string $title, string $author, string $isbn): ?Book
+    {
+        $book = BookMatcher::best(Book::whereIn('isbn', BookMatcher::isbnForms($isbn))->get(), $title, $author, $isbn);
+
+        if ($book) {
+            return $book;
+        }
+
+        // The database only narrows it down by one word; "Duna" is also in "Messias de Duna"
+        preg_match_all('/[\p{L}\p{N}]+/u', $this->plainTitle($title), $words);
+        $word = collect($words[0])->sortByDesc(fn (string $word) => mb_strlen($word))->first();
+
+        if ($word === null) {
+            return null;
+        }
+
+        $sameTitle = fn (Collection $books) => $books->filter(fn (Book $book) => BookMatcher::sameTitle($title, $book->title, $book->subtitle));
+
+        // Another edition already on the shelf is still the same book to the reader
+        return BookMatcher::best($sameTitle($user->books()->where('title', 'like', "%{$word}%")->get()), $title, $author)
+            ?? BookMatcher::best($sameTitle(Book::where('title', 'like', "%{$word}%")->get()), $title, $author);
+    }
+
+    /**
+     * Without the notes GoodReads adds, like "(Duna, #1)", which are not part of any title
+     */
+    private function plainTitle(string $title): string
+    {
+        return trim(preg_replace('/\s*\([^)]*\)/u', '', $title)) ?: $title;
+    }
+
     /**
      * Ask each API by ISBN and then by title and author, until one has the right book
      */
     private function searchApis(string $title, string $author, string $isbn): ?array
     {
-        // The notes GoodReads adds to titles, like "(Duna, #1)", are not part of any title
-        $plainTitle = trim(preg_replace('/\s*\([^)]*\)/u', '', $title)) ?: $title;
+        $plainTitle = $this->plainTitle($title);
 
         $searches = [[trim("{$plainTitle} {$author}"), ['title' => $plainTitle, 'author' => $author]]];
 

@@ -319,6 +319,39 @@ class GoodReadsImportTest extends TestCase
         $this->assertSame('9788501119667', $this->user->books()->sole()->isbn);
     }
 
+    public function test_catalogue_book_must_have_the_same_title_and_author(): void
+    {
+        $sequel = Book::factory()->create(['title' => 'Messias de Duna', 'authors' => 'Frank Herbert', 'isbn' => '9788576572381']);
+        $comic = Book::factory()->create(['title' => 'Duna', 'authors' => 'Outra Pessoa', 'isbn' => null]);
+        $book = Book::factory()->create(['title' => 'DUNA', 'authors' => 'Herbert, Frank', 'isbn' => '857657313X']);
+        $row = $this->row(['Title' => 'Duna (Crônicas de Duna, #1)', 'Author' => 'Frank Herbert', 'ISBN' => '', 'ISBN13' => '']);
+
+        $this->import($row);
+        $this->assertSame($book->id, $this->user->books()->sole()->id);
+
+        // The 13-digit form of the ISBN-10 we have
+        $this->user->books()->detach();
+        $this->import([...$row, 'Title' => 'Duna: primeira trilogia', 'Author' => 'Herbert', 'ISBN13' => '9788576573135']);
+        $this->assertSame($book->id, $this->user->books()->sole()->id);
+
+        // Without an author, "Duna" could be either
+        $this->user->books()->detach();
+        $this->import([...$row, 'Author' => '']);
+        $this->assertNotContains($this->user->books()->sole()->id, [$sequel->id, $comic->id, $book->id]);
+    }
+
+    public function test_another_edition_on_the_shelf_is_not_added_twice(): void
+    {
+        $old = Book::factory()->create(['title' => 'Duna', 'authors' => 'Frank Herbert', 'isbn' => '9780441172719', 'language' => 'en']);
+        Book::factory()->create(['title' => 'Duna', 'authors' => 'Frank Herbert', 'isbn' => '9788576573135', 'language' => 'pt-BR']);
+        $this->user->books()->attach($old->id, ['added_at' => now(), 'reading_status' => 'read']);
+
+        $this->import($this->row(['Title' => 'Duna', 'Author' => 'Frank Herbert', 'ISBN' => '', 'ISBN13' => '']));
+
+        $this->assertSame($old->id, $this->user->books()->sole()->id);
+        $this->assertSame(1, GoodReadsImport::sole()->skipped);
+    }
+
     public function test_book_nobody_knows_is_created_from_the_row(): void
     {
         $this->fakeGoogle(['Cordel' => [$this->volume('Outro cordel', 'Alguém', '9786555617924')]]);
