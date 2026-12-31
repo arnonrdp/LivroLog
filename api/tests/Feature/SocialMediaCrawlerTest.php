@@ -176,4 +176,15 @@ class SocialMediaCrawlerTest extends TestCase
             ->assertSee('<meta property="og:title" content="Traga sua estante do Skoob | LivroLog">', false)
             ->assertSee('/skoob">', false);
     }
+
+    public function test_search_and_home_previews_are_portuguese_by_default(): void
+    {
+        $this->get('/search', self::CRAWLER)
+            ->assertOk()
+            ->assertSee('<meta property="og:title" content="Pesquise por livros | LivroLog">', false);
+
+        // Symfony's test client sends en-us unless told otherwise
+        $this->get('/', [...self::CRAWLER, 'Accept-Language' => ''])->assertSee('O lugar perfeito para catalogar seus livros', false);
+        $this->get('/', [...self::CRAWLER, 'Accept-Language' => 'en-US'])->assertSee('A place for you to organize', false);
+    }
 }

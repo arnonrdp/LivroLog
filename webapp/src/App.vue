@@ -15,14 +15,18 @@
 <script setup lang="ts">
 import AuthModal from '@/components/auth/AuthModal.vue'
 import TheHeader from '@/components/TheHeader.vue'
+import { htmlLang } from '@/locales'
 import { useMeta } from 'quasar'
-import { onMounted } from 'vue'
+import { onMounted, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore, useUserStore } from './stores'
 
 const userStore = useUserStore()
 const authStore = useAuthStore()
 const { locale, t } = useI18n({ useScope: 'global' })
+
+// useMeta only appends, so the ones from index.html would stay as a second, generic description
+document.head.querySelectorAll('meta[name="description"], meta[name="keywords"], meta[name="author"]').forEach((tag) => tag.remove())
 
 // Only the locale-reactive tags live here. The Open Graph/Twitter defaults come
 // from index.html, which already emits them with property= (useMeta emitted them
@@ -37,14 +41,17 @@ useMeta(() => ({
   }
 }))
 
+// Quasar writes lang="en-US" when it starts, whatever index.html says
+watchEffect(() => {
+  document.documentElement.lang = htmlLang(locale.value)
+})
+
 onMounted(() => {
   // Restore session first to get user data
   authStore.restoreSession()
 
   if (typeof userStore.me.locale === 'string' && userStore.me.locale) {
     locale.value = userStore.me.locale
-  } else {
-    locale.value = navigator.language
   }
 })
 </script>

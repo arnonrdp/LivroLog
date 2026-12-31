@@ -12,6 +12,12 @@ use Illuminate\Support\Facades\DB;
 
 class SocialMediaCrawlerMiddleware
 {
+    // Pages of the webapp that people share, as [title, description]
+    private const STATIC_PAGES = [
+        'skoob' => ['Traga sua estante do Skoob | LivroLog', 'Passo a passo para levar seus livros, notas e resenhas do Skoob para o LivroLog.'],
+        'search' => ['Pesquise por livros | LivroLog', 'Encontre livros por título, autor ou ISBN e coloque na sua estante.'],
+    ];
+
     /**
      * Handle an incoming request.
      *
@@ -31,14 +37,9 @@ class SocialMediaCrawlerMiddleware
                 return $this->renderHomePage($request, $forceOg);
             }
 
-            if (preg_match('#^skoob/?$#i', $path)) {
-                return $this->renderStaticPage(
-                    '/skoob',
-                    'Traga sua estante do Skoob | LivroLog',
-                    'Passo a passo para levar seus livros, notas e resenhas do Skoob para o LivroLog.',
-                    true,
-                    $forceOg
-                );
+            $page = self::STATIC_PAGES[strtolower(trim($path, '/'))] ?? null;
+            if ($page) {
+                return $this->renderStaticPage('/'.strtolower(trim($path, '/')), $page[0], $page[1], true, $forceOg);
             }
 
             // Book detail pages: /books/{id}
@@ -118,13 +119,22 @@ class SocialMediaCrawlerMiddleware
     }
 
     /**
+     * Portuguese unless the client asks for another language; most crawlers ask for none
+     */
+    private function prefersPortuguese(Request $request): bool
+    {
+        $lang = strtolower($request->header('Accept-Language', ''));
+
+        return $lang === '' || str_contains($lang, 'pt');
+    }
+
+    /**
      * Render homepage with dynamic meta tags
      */
     private function renderHomePage(Request $request, bool $forceOg): Response
     {
         // Basic i18n based on Accept-Language
-        $lang = strtolower($request->header('Accept-Language', ''));
-        $isPt = str_contains($lang, 'pt');
+        $isPt = $this->prefersPortuguese($request);
 
         return $this->renderStaticPage(
             '',
@@ -206,8 +216,7 @@ class SocialMediaCrawlerMiddleware
         $imageUrl = rtrim(config('app.url'), '/')."/users/{$user->id}/shelf-image?v={$version}";
 
         // i18n based on Accept-Language
-        $lang = strtolower($request->header('Accept-Language', ''));
-        $isPt = str_contains($lang, 'pt');
+        $isPt = $this->prefersPortuguese($request);
 
         $description = $booksCount > 0
             ? ($isPt ? "Veja os {$booksCount} livros favoritos de {$safeDisplayName}" : "See {$safeDisplayName}'s top {$booksCount} books")
@@ -255,8 +264,7 @@ class SocialMediaCrawlerMiddleware
         $imageUrl = rtrim(config('app.url'), '/').'/books/'.rawurlencode($book->id)."/og-image?v={$version}";
 
         // i18n based on Accept-Language
-        $lang = strtolower($request->header('Accept-Language', ''));
-        $isPt = str_contains($lang, 'pt');
+        $isPt = $this->prefersPortuguese($request);
 
         // Sanitize catalog fields to prevent XSS in reflected HTML
         $bookTitle = trim(strip_tags((string) $book->title));
