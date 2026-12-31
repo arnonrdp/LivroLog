@@ -127,8 +127,11 @@ class Book extends Model
                     $model->amazon_asin = $asin;
                     $model->asin_status = 'completed';
                     $model->asin_processed_at = now();
-                    // The image that proved the ASIN exists is the cover of this very edition; Google has none for many Brazilian ones
-                    $model->thumbnail = $model->thumbnail ?: AmazonEnrichmentService::coverUrl($asin);
+                    // The image that proved the ASIN exists is the cover of this very edition. For Brazilian books
+                    // Google often has none, or the white title page, and always 128px wide
+                    if (! $model->thumbnail || str_contains($model->thumbnail, '//books.google')) {
+                        $model->thumbnail = AmazonEnrichmentService::coverUrl($asin);
+                    }
                 }
             }
 
