@@ -94,6 +94,17 @@ class Review extends Model
     }
 
     /**
+     * Leave out other people's private reviews.
+     */
+    public function scopeVisibleTo($query, ?User $user)
+    {
+        return $query->where(function ($q) use ($user) {
+            $q->where('visibility_level', '!=', 'private')
+                ->when($user, fn ($q) => $q->orWhere('user_id', $user->id));
+        });
+    }
+
+    /**
      * Scope a query to only include reviews visible to friends.
      */
     public function scopeFriends($query)

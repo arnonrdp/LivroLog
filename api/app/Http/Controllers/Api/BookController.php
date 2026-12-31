@@ -454,8 +454,8 @@ class BookController extends Controller
         $with = [];
 
         if (in_array('reviews', $includes)) {
-            $with['reviews'] = function ($query) {
-                $query->with('user')->latest()->limit(20);
+            $with['reviews'] = function ($query) use ($request) {
+                $query->visibleTo($request->user('sanctum'))->with('user')->latest()->limit(20);
             };
         }
 

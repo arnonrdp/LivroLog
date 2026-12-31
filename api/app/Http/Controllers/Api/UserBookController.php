@@ -116,8 +116,8 @@ class UserBookController extends Controller
         $userBook = $user->books()
             ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'position')
             ->where('books.id', $book->id)
-            ->with(['reviews' => function ($query) {
-                $query->with('user:id,display_name,username,avatar');
+            ->with(['reviews' => function ($query) use ($user) {
+                $query->visibleTo($user)->with('user:id,display_name,username,avatar');
             }])
             ->first();
 
@@ -632,8 +632,8 @@ class UserBookController extends Controller
             DB::commit();
 
             // 5. Reload book with pivot and reviews
-            $newBook = Book::with(['reviews' => function ($query) {
-                $query->with('user:id,display_name,username,avatar');
+            $newBook = Book::with(['reviews' => function ($query) use ($user) {
+                $query->visibleTo($user)->with('user:id,display_name,username,avatar');
             }])
                 ->where('id', $newBookId)
                 ->first();
@@ -951,8 +951,8 @@ class UserBookController extends Controller
         $userBook = $targetUser->books()
             ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'position')
             ->where('books.id', $book->id)
-            ->with(['reviews' => function ($query) {
-                $query->with('user:id,display_name,username,avatar');
+            ->with(['reviews' => function ($query) use ($currentUser) {
+                $query->visibleTo($currentUser)->with('user:id,display_name,username,avatar');
             }])
             ->first();
 
