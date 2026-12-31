@@ -4,6 +4,19 @@
     <h1 class="text-h4 text-weight-medium q-mt-md q-mb-sm">{{ $t('skoob.title') }}</h1>
     <p class="text-body1">{{ $t('skoob.intro') }}</p>
 
+    <div v-if="$q.platform.is.mobile" class="q-mb-md">
+      <p class="q-mb-sm text-grey-8">{{ $t('skoob.on-phone') }}</p>
+      <q-btn
+        class="full-width"
+        color="primary"
+        :icon="canShare ? 'share' : 'content_copy'"
+        :label="canShare ? $t('skoob.share-button') : $t('copy-link')"
+        no-caps
+        outline
+        @click="sendLink"
+      />
+    </div>
+
     <ol class="q-pl-md text-body1">
       <li class="q-mb-md">
         <strong>{{ $t('skoob.step-1-title') }}</strong>
@@ -40,7 +53,7 @@
 <script setup lang="ts">
 import GoodReadsImportDialog from '@/components/home/GoodReadsImportDialog.vue'
 import { useAuthStore } from '@/stores'
-import { useMeta } from 'quasar'
+import { copyToClipboard, useMeta, useQuasar } from 'quasar'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -48,6 +61,9 @@ const EXTENSION_URL = 'https://chromewebstore.google.com/detail/skoob-para-goodr
 
 const authStore = useAuthStore()
 const { t } = useI18n()
+const $q = useQuasar()
+
+const canShare = typeof navigator.share === 'function'
 
 const showImportDialog = ref(false)
 
@@ -55,6 +71,25 @@ useMeta(() => ({
   title: `${t('skoob.title')} | LivroLog`,
   meta: { description: { name: 'description', content: t('skoob.meta-description') } }
 }))
+
+function sendLink() {
+  const url = `${window.location.origin}/skoob`
+
+  if (canShare) {
+    navigator.share({ title: t('skoob.title'), url }).catch((error) => {
+      // Closing the share sheet is not a failure
+      if (error.name !== 'AbortError') copyLink(url)
+    })
+  } else {
+    copyLink(url)
+  }
+}
+
+function copyLink(url: string) {
+  copyToClipboard(url)
+    .then(() => $q.notify({ message: t('copied'), type: 'positive' }))
+    .catch(() => $q.notify({ message: t('error-occurred'), type: 'negative' }))
+}
 
 function startImport() {
   if (authStore.isAuthenticated) {

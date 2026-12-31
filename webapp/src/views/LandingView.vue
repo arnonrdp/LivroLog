@@ -28,7 +28,9 @@
           </q-input>
         </div>
 
-        <p class="hero-cta-text">{{ $t('landing.cta-text') }}</p>
+        <p class="hero-cta-text">
+          <router-link to="/skoob">{{ $t('landing.import-link') }}</router-link>
+        </p>
 
         <!-- Trust indicators -->
         <div class="trust-indicators">
@@ -330,9 +332,11 @@ $gold: #C9A962
   max-width: 550px
 
 .hero-cta-text
-  color: $text-secondary
   font-size: 0.95rem
   margin-bottom: 2rem
+  a
+    color: inherit
+    text-decoration: underline
 
 .trust-indicators
   display: flex
