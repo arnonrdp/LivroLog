@@ -363,6 +363,63 @@ class GoodReadsImportTest extends TestCase
         ], $this->user->books()->get()->sortBy('title')->values()->map(fn (Book $book) => [$book->title, $book->authors, $book->isbn])->all());
     }
 
+    public function test_brazilian_edition_wins_over_the_one_from_portugal(): void
+    {
+        $portuguese = $this->volume('Torto Arado (Prémio LeYa 2018)', 'Itamar Vieira Junior', '9789896605858');
+        $brazilian = $this->volume('Torto Arado', 'Itamar Vieira Junior', '9786580309313');
+        $row = $this->row(['Title' => 'Torto Arado', 'Author' => 'Itamar Vieira Junior', 'ISBN' => '', 'ISBN13' => '']);
+
+        // As in the real answers: Google only gives the Brazilian one by ISBN, and Open Library knows which
+        Http::swap(new HttpFactory);
+        Http::fake(fn (Request $request) => match (true) {
+            str_contains($request->url(), 'openlibrary.org') => Http::response(['docs' => [['author_name' => ['Itamar Vieira Junior'], 'isbn' => ['9789896605858', '6580309318', '9786580309313']]]]),
+            str_contains($request['q'] ?? '', '9786580309313') => Http::response(['items' => [['id' => 'br', 'volumeInfo' => $brazilian]]]),
+            str_contains($request['q'] ?? '', 'intitle') => Http::response(['items' => [['id' => 'pt', 'volumeInfo' => $portuguese]]]),
+            default => Http::response(['totalItems' => 0]),
+        });
+
+        $this->import($row);
+        $this->assertSame('9786580309313', $this->user->books()->sole()->isbn);
+
+        // The same when only the Portuguese one is in our catalogue; on the reader's own shelf, it stays
+        Book::where('isbn', '9786580309313')->delete();
+        $ours = Book::factory()->create(['title' => 'Torto Arado', 'authors' => 'Itamar Vieira Junior', 'isbn' => '9789896605858', 'language' => 'pt-BR']);
+        $this->import($row);
+        $this->assertSame('9786580309313', $this->user->books()->sole()->isbn);
+
+        $this->user->books()->sync([$ours->id]);
+        $this->import($row);
+        $this->assertSame('9789896605858', $this->user->books()->sole()->isbn);
+
+        // Search: the Brazilian one first, then the other
+        $found = $this->getJson('/books?search='.urlencode('Torto arado Itamar Vieira Junior'))->json('data');
+        $this->assertSame(['9786580309313', '9789896605858'], array_column($found, 'isbn'));
+    }
+
+    public function test_portuguese_edition_stays_when_it_is_the_readers_or_the_only_one(): void
+    {
+        $volume = $this->volume('Duna', 'Frank Herbert', '9789897830754');
+        $this->fakeGoogle(['intitle' => [$volume], '9789897830754' => [$volume]]);
+
+        $this->import($this->row(['Title' => 'Duna', 'Author' => 'Frank Herbert', 'ISBN' => '', 'ISBN13' => '']));
+        $this->assertSame('9789897830754', $this->user->books()->sole()->isbn);
+
+        Http::swap(new HttpFactory);
+        Http::fake();
+        $this->import($this->row(['Title' => 'Duna', 'Author' => 'Frank Herbert', 'ISBN' => '', 'ISBN13' => '9789897830754']));
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'openlibrary'));
+    }
+
+    public function test_isbn_of_the_file_decides_the_edition(): void
+    {
+        $this->fakeGoogle(['intitle:"Crime e Castigo"' => [$this->volume('Crime e castigo', 'Fyodor Dostoyevsky', '9789721005457', 'pt-BR', ['publisher' => 'Europa-América', 'pageCount' => 500, 'description' => 'Raskólnikov'])]]);
+
+        $this->import($this->row(['Title' => 'Crime e Castigo', 'Author' => 'Fyodor Dostoevsky', 'ISBN13' => '9788573266467']));
+
+        $book = $this->user->books()->sole();
+        $this->assertSame(['9788573266467', 'Raskólnikov', null, null], [$book->isbn, $book->description, $book->publisher, $book->page_count]);
+    }
+
     public function test_catalogue_book_must_have_the_same_title_and_author(): void
     {
         $sequel = Book::factory()->create(['title' => 'Messias de Duna', 'authors' => 'Frank Herbert', 'isbn' => '9788576572381']);

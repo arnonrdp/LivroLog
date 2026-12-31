@@ -77,6 +77,14 @@ class BookMatcher
     }
 
     /**
+     * Whether a free text search asked for this very book, by its title and maybe its author
+     */
+    public static function answers(array $book, string $query): bool
+    {
+        return in_array(self::relevance($book, $query)[0], [2, 3, 4], true);
+    }
+
+    /**
      * @return array{int, float} How the query matches, and the share of its words found in the book
      */
     private static function relevance(array $book, string $query): array
@@ -222,6 +230,23 @@ class BookMatcher
         return str_starts_with(strtolower(self::languageCode($language) ?? ''), 'pt');
     }
 
+    /**
+     * Published in Brazil, going by the ISBN
+     */
+    public static function isBrazilian(mixed $book): bool
+    {
+        return (bool) preg_grep('/^978(65|85)/', self::isbnsOf($book));
+    }
+
+    /**
+     * From Portugal, which Google also calls "pt-BR", or in another language. An edition without an ISBN gets the benefit of the doubt.
+     */
+    public static function isForeignEdition(mixed $book): bool
+    {
+        return ! self::isBrazilian($book)
+            && (self::isbnsOf($book) !== [] || (! self::isBlank($book['language'] ?? null) && ! self::isPortuguese($book['language'])));
+    }
+
     public static function normalize(?string $text): string
     {
         return trim(preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii((string) $text))));
@@ -324,7 +349,7 @@ class BookMatcher
 
         return [
             self::isPortuguese($book['language'] ?? null),
-            preg_match('/^978(65|85)/', $isbns ? reset($isbns) : ''),
+            self::isBrazilian($book),
             ! self::isBlank($book['thumbnail'] ?? null),
             $isbns !== [],
         ];

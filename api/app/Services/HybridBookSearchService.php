@@ -44,6 +44,11 @@ class HybridBookSearchService
         // Step 3: Remove duplicates and put the book that was asked for first
         $combinedBooks = BookMatcher::rank($this->mergeAndDeduplicateResults($localBooks, $externalBooks), $query);
 
+        if ($edition = $this->brazilianEdition($combinedBooks[0] ?? null, $query)) {
+            $edition = $transformer->transform([$edition], [...$includes, 'language']);
+            $combinedBooks = BookMatcher::rank($this->mergeAndDeduplicateResults($localBooks, [...$edition, ...$externalBooks]), $query);
+        }
+
         // Step 4: Limit to requested maxResults (with minimum to show Amazon results)
         $effectiveLimit = max($maxResults, 30); // Ensure we show at least 30 results to display Amazon books
         $finalBooks = array_slice($combinedBooks, 0, $effectiveLimit);
@@ -56,6 +61,19 @@ class HybridBookSearchService
         $finalBooks = $this->amazonEnrichmentService->enrichBooksWithAmazonLinks($finalBooks, $options);
 
         return $this->buildHybridResponse($finalBooks, $localResults, $externalResults, $query, $options);
+    }
+
+    /**
+     * The Brazilian edition of the book that was asked for, when only the one from Portugal was found.
+     * Someone who types "Dune" wants the original, so other languages stay as they are.
+     */
+    private function brazilianEdition(?array $first, string $query): ?array
+    {
+        if (! $first || ! BookMatcher::isPortuguese($first['language'] ?? null) || ! BookMatcher::isForeignEdition($first) || ! BookMatcher::answers($first, $query)) {
+            return null;
+        }
+
+        return app(BrazilianEditionFinder::class)->find($first['title'], $first['authors'] ?? null);
     }
 
     /**

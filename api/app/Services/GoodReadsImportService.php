@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Amazon\AmazonProviderFactory;
 use App\Services\Providers\GoogleBooksProvider;
 use Carbon\Carbon;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -21,7 +22,7 @@ class GoodReadsImportService
 
     public const POSTPONED = 'postponed';
 
-    public function __construct(private AmazonProviderFactory $amazon, private GoogleBooksProvider $google) {}
+    public function __construct(private AmazonProviderFactory $amazon, private GoogleBooksProvider $google, private BrazilianEditionFinder $brazilian) {}
 
     /**
      * Import one CSV row. Never changes what is already on the shelf or in a review.
@@ -150,13 +151,22 @@ class GoodReadsImportService
      */
     private function findOrCreateBook(User $user, string $title, string $author, ?string $isbn, ?string $asin, array $row, bool $lastTry): ?Book
     {
+        // The file did not say which edition it is, so the Brazilian one is the best guess
+        $brazilian = fn (mixed $book) => ! $isbn && ! $asin && BookMatcher::isForeignEdition($book)
+            ? $this->brazilian->find($this->plainTitle($title), $author)
+            : null;
+
         if ($book = $this->findInCatalogue($user, $title, $author, $isbn, $asin)) {
-            return $book;
+            $edition = $user->books()->where('books.id', $book->id)->exists() ? null : $brazilian($book);
+
+            return $edition ? $this->bookFromApi($edition, $author, null) : $book;
         }
 
         [$found, $allAnswered, $isbn] = $this->searchApis($title, $author, $isbn, $asin);
 
         if ($found) {
+            $found = $brazilian($found) ?? $found;
+
             return $this->bookFromApi($found, $author, $isbn);
         }
 
@@ -262,10 +272,20 @@ class GoodReadsImportService
             ->when($googleId, fn ($query) => $query->orWhere('google_id', $googleId))
             ->first();
 
-        return $book ?? $this->createBook([
+        if ($book) {
+            return $book;
+        }
+
+        // Another edition of the reader's book: the work is the same, but not who published it, when and how long it is
+        if ($rowIsbn = $isbn === $rowIsbn ? null : $this->unusedIsbn($rowIsbn)) {
+            $found = Arr::except($found, ['publisher', 'page_count', 'published_date']);
+            [$isbn, $asin, $googleId] = [$rowIsbn, null, null];
+        }
+
+        return $this->createBook([
             ...array_intersect_key($found, array_flip(['title', 'subtitle', 'authors', 'thumbnail', 'description', 'publisher', 'page_count', 'categories', 'maturity_rating'])),
             'authors' => ($found['authors'] ?? null) ?: $author,
-            'isbn' => $isbn ?? $this->unusedIsbn($rowIsbn),
+            'isbn' => $isbn,
             'google_id' => $googleId,
             'published_date' => $this->publishedDate($found['published_date'] ?? null),
             'language' => BookMatcher::languageCode($found['language'] ?? null),
