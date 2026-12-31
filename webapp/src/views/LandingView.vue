@@ -61,26 +61,6 @@
       </div>
     </section>
 
-    <!-- Social Proof Section -->
-    <section class="social-proof-section">
-      <div class="stats-container">
-        <div class="stat-item">
-          <span class="stat-number">{{ formatNumber(stats.books) }}+</span>
-          <span class="stat-label">{{ $t('landing.stats-books') }}</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item">
-          <span class="stat-number">{{ formatNumber(stats.readers) }}+</span>
-          <span class="stat-label">{{ $t('landing.stats-readers') }}</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item">
-          <span class="stat-number">{{ formatNumber(stats.reviews) }}+</span>
-          <span class="stat-label">{{ $t('landing.stats-reviews') }}</span>
-        </div>
-      </div>
-    </section>
-
     <!-- How it Works Section -->
     <section class="how-it-works-section">
       <div class="section-header">
@@ -261,20 +241,6 @@ useMeta(() => ({
 
 const searchQuery = ref('')
 
-// Simulated stats (could be fetched from API)
-const stats = ref({
-  books: 50000,
-  readers: 1200,
-  reviews: 3500
-})
-
-function formatNumber(num: number): string {
-  if (num >= 1000) {
-    return (num / 1000).toFixed(num % 1000 === 0 ? 0 : 1) + 'k'
-  }
-  return num.toString()
-}
-
 function handleSearch() {
   if (searchQuery.value.trim()) {
     router.push({ path: '/search', query: { q: searchQuery.value.trim() } })
@@ -414,43 +380,6 @@ $gold: #C9A962
     transform: translateY(0) rotate(0deg)
   50%
     transform: translateY(-20px) rotate(5deg)
-
-// Social Proof Section
-.social-proof-section
-  background: $forest
-  padding: 2.5rem 2rem
-
-.stats-container
-  align-items: center
-  display: flex
-  flex-wrap: wrap
-  gap: 2rem
-  justify-content: center
-  margin: 0 auto
-  max-width: 900px
-
-.stat-item
-  text-align: center
-
-.stat-number
-  color: $gold
-  display: block
-  font-family: 'Georgia', serif
-  font-size: clamp(2rem, 4vw, 3rem)
-  font-weight: 700
-
-.stat-label
-  color: rgba(255, 255, 255, 0.85)
-  font-size: 0.95rem
-  text-transform: uppercase
-  letter-spacing: 1px
-
-.stat-divider
-  background: rgba(255, 255, 255, 0.2)
-  height: 50px
-  width: 1px
-  @media screen and (max-width: 600px)
-    display: none
 
 // How it Works Section
 .how-it-works-section
