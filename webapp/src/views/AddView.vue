@@ -2,6 +2,7 @@
   <q-page padding>
     <q-form @submit.prevent="search">
       <q-input
+        ref="searchInput"
         v-model="seek"
         class="q-mx-auto"
         clearable
@@ -17,9 +18,21 @@
         </template>
         <template v-slot:append>
           <q-btn color="primary" data-testid="book-search-button" dense flat icon="search" round type="submit" @click="search" />
+          <q-btn
+            :aria-label="$t('scanner.open')"
+            color="teal-9"
+            data-testid="scan-btn"
+            dense
+            flat
+            :icon="symOutlinedBarcodeScanner"
+            round
+            @click="showScanner = true"
+          />
         </template>
       </q-input>
     </q-form>
+
+    <IsbnScanner v-model="showScanner" @not-found="searchByTitle" />
 
     <q-expansion-item
       class="paste-list q-mt-md q-mx-auto"
@@ -93,12 +106,14 @@
 import PasteBookList from '@/components/add/PasteBookList.vue'
 import TheLoading from '@/components/add/TheLoading.vue'
 import BookResults from '@/components/common/BookResults.vue'
+import IsbnScanner from '@/components/common/IsbnScanner.vue'
 import BookDialog from '@/components/home/BookDialog.vue'
 import type { Book } from '@/models'
 import { useBookStore, useGoodReadsImportStore } from '@/stores'
 import api from '@/utils/axios'
 import { trackShelfSize } from '@/utils/trackShelfSize'
-import { Notify } from 'quasar'
+import { symOutlinedBarcodeScanner } from '@quasar/extras/material-symbols-outlined'
+import { Notify, type QInput } from 'quasar'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -110,7 +125,9 @@ const bookStore = useBookStore()
 const importStore = useGoodReadsImportStore()
 
 const books = ref<Book[]>([])
+const searchInput = ref<QInput>()
 const seek = ref('')
+const showScanner = ref(false)
 const showBookDialog = ref(false)
 const isSearching = ref(false)
 const selectedBookId = ref<string | undefined>()
@@ -136,6 +153,12 @@ function clearSearch() {
   seek.value = ''
   books.value = []
   hasSearched.value = false
+}
+
+function searchByTitle(isbn: string) {
+  clearSearch()
+  Notify.create({ message: t('scanner.not-found', { isbn }), type: 'info' })
+  searchInput.value?.focus()
 }
 
 function submitAmazonUrl() {

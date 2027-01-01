@@ -624,5 +624,17 @@
     "my-format-hint": "Changes only your copy",
     "use-this": "Use this cover on my shelf",
     "also-known-as": "Also: {title}"
+  },
+  "scanner": {
+    "open": "Scan the barcode",
+    "aim": "Point the camera at the barcode, on the back cover",
+    "starting": "Opening the camera…",
+    "no-camera": "We couldn't use the camera. Allow access to it in the browser or type the ISBN",
+    "type-isbn": "Or type the ISBN",
+    "put": "Put on my shelf",
+    "put-next": "Put and scan the next",
+    "next": "Scan the next",
+    "other-cover": "On your shelf, with another cover",
+    "not-found": "We couldn't find ISBN {isbn}. Search by title"
   }
 }

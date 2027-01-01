@@ -3,6 +3,7 @@
     <!-- Search Header -->
     <div class="search-header">
       <q-input
+        ref="searchInput"
         v-model="searchQuery"
         autofocus
         class="search-input"
@@ -19,8 +20,19 @@
         </template>
         <template v-slot:append>
           <q-btn v-if="searchQuery" color="primary" dense flat :label="$t('search.button')" no-caps @click="performSearch" />
+          <q-btn
+            :aria-label="$t('scanner.open')"
+            color="teal-9"
+            data-testid="scan-btn"
+            dense
+            flat
+            :icon="symOutlinedBarcodeScanner"
+            round
+            @click="showScanner = true"
+          />
         </template>
       </q-input>
+      <IsbnScanner v-model="showScanner" @not-found="searchByTitle" />
     </div>
 
     <!-- Results Title -->
@@ -105,11 +117,13 @@
 
 <script setup lang="ts">
 import BookResults from '@/components/common/BookResults.vue'
+import IsbnScanner from '@/components/common/IsbnScanner.vue'
 import type { Book } from '@/models'
 import { useAuthStore, useBookStore } from '@/stores'
 import api from '@/utils/axios'
 import { trackShelfSize } from '@/utils/trackShelfSize'
-import { Notify, useMeta } from 'quasar'
+import { symOutlinedBarcodeScanner } from '@quasar/extras/material-symbols-outlined'
+import { Notify, type QInput, useMeta } from 'quasar'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -120,7 +134,9 @@ const bookStore = useBookStore()
 const authStore = useAuthStore()
 const { t } = useI18n()
 
+const searchInput = ref<QInput>()
 const searchQuery = ref('')
+const showScanner = ref(false)
 const lastSearchQuery = ref('')
 const books = ref<Book[]>([])
 const isLoading = ref(false)
@@ -214,6 +230,12 @@ function clearSearch() {
   books.value = []
   hasSearched.value = false
   router.replace({ query: {} })
+}
+
+function searchByTitle(isbn: string) {
+  clearSearch()
+  Notify.create({ message: t('scanner.not-found', { isbn }), type: 'info' })
+  searchInput.value?.focus()
 }
 
 function navigateToBook(book: Book) {

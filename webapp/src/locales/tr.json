@@ -624,5 +624,17 @@
     "my-format-hint": "Yalnızca senin kitabında değişir",
     "use-this": "Rafımda bu kapağı kullan",
     "also-known-as": "Diğer adı: {title}"
+  },
+  "scanner": {
+    "open": "Barkodu tara",
+    "aim": "Kamerayı arka kapaktaki barkoda tut",
+    "starting": "Kamera açılıyor…",
+    "no-camera": "Kamerayı kullanamadık. Tarayıcıda kameraya izin ver ya da ISBN'i yaz",
+    "type-isbn": "Ya da ISBN'i yaz",
+    "put": "Rafıma koy",
+    "put-next": "Koy ve sıradakini tara",
+    "next": "Sıradakini tara",
+    "other-cover": "Rafında, başka bir kapakla",
+    "not-found": "{isbn} numaralı ISBN bulunamadı. Ada göre ara"
   }
 }

@@ -19,6 +19,8 @@ export default tseslint.config(
         console: 'readonly',
         process: 'readonly',
         document: 'readonly',
+        HTMLVideoElement: 'readonly',
+        MediaStream: 'readonly',
         window: 'readonly',
         navigator: 'readonly',
         DragEvent: 'readonly',

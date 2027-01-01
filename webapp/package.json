@@ -42,7 +42,8 @@
     "vue": "^3.5.40",
     "vue-echarts": "^8.0.1",
     "vue-i18n": "^11.4.14",
-    "vue-router": "^5.2.0"
+    "vue-router": "^5.2.0",
+    "zxing-wasm": "^3.1.9"
   },
   "resolutions": {
     "flatted": ">=3.4.2",

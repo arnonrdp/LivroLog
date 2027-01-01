@@ -649,5 +649,17 @@
     "my-format-hint": "Só muda no seu exemplar",
     "use-this": "Usar esta capa na estante",
     "also-known-as": "Também: {title}"
+  },
+  "scanner": {
+    "open": "Ler o código de barras",
+    "aim": "Aponte a câmera para o código de barras, na contracapa",
+    "starting": "Abrindo a câmera…",
+    "no-camera": "Não conseguimos usar a câmera. Libere o acesso a ela no navegador ou digite o ISBN",
+    "type-isbn": "Ou digite o ISBN",
+    "put": "Pôr na estante",
+    "put-next": "Pôr e ler o próximo",
+    "next": "Ler o próximo",
+    "other-cover": "Na sua estante, com outra capa",
+    "not-found": "Não achamos o ISBN {isbn}. Busque pelo título"
   }
 }
