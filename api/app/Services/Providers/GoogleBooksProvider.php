@@ -4,6 +4,7 @@ namespace App\Services\Providers;
 
 use App\Contracts\BookSearchProvider;
 use App\Models\Book;
+use App\Services\GoogleBooksQuota;
 use Illuminate\Support\Facades\Http;
 
 class GoogleBooksProvider implements BookSearchProvider
@@ -14,6 +15,10 @@ class GoogleBooksProvider implements BookSearchProvider
 
     public function search(string $query, array $options = []): array
     {
+        if (GoogleBooksQuota::isOver()) {
+            return $this->buildDailyLimitResponse();
+        }
+
         try {
             $searchQuery = $this->buildSearchQuery($query, $options);
 
@@ -113,8 +118,11 @@ class GoogleBooksProvider implements BookSearchProvider
 
     private function processApiResponse($response, string $searchQuery, string $originalQuery): array
     {
+        if (GoogleBooksQuota::closesWith($response)) {
+            return $this->buildDailyLimitResponse();
+        }
+
         if (! $response->successful()) {
-            // Google answers 403 when the quota is over
             return $this->buildErrorResponse('API request failed', retry: in_array($response->status(), [403, 429]) || $response->serverError());
         }
 
@@ -298,6 +306,14 @@ class GoogleBooksProvider implements BookSearchProvider
             'total_found' => $totalFound,
             'message' => "Found {$totalFound} books",
         ];
+    }
+
+    /**
+     * No use in asking again before the day turns
+     */
+    private function buildDailyLimitResponse(): array
+    {
+        return [...$this->buildErrorResponse('Daily limit reached', retry: true), 'daily_limit' => true];
     }
 
     /**

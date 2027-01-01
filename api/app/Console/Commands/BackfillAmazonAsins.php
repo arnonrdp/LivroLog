@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Book;
 use App\Services\AmazonEnrichmentService;
+use App\Services\GoogleBooksQuota;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 
@@ -77,6 +78,10 @@ class BackfillAmazonAsins extends Command
      */
     private function isbnsFromGoogle(string $googleId): array
     {
+        if (GoogleBooksQuota::isOver()) {
+            return [];
+        }
+
         try {
             $response = Http::timeout(10)->get("https://www.googleapis.com/books/v1/volumes/{$googleId}", array_filter([
                 'key' => config('services.google_books.api_key'),

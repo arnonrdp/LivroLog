@@ -37,6 +37,11 @@ class BrazilianEditionFinder
             return $known ?: null;
         }
 
+        // Without Google there is nobody to ask for the edition, so Open Library would be asked in vain
+        if (GoogleBooksQuota::isOver()) {
+            return null;
+        }
+
         try {
             $response = Http::timeout(5)->get('https://openlibrary.org/search.json', [
                 'title' => $title, 'author' => $author, 'language' => 'por', 'fields' => 'author_name,isbn', 'limit' => 3,

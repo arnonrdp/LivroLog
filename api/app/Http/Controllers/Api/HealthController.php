@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\GoogleBooksQuota;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -121,6 +122,10 @@ class HealthController extends Controller
             // Skip actual API call in testing environment
             if (config('app.env') === 'testing') {
                 return $apiKey === 'test-api-key';
+            }
+
+            if (GoogleBooksQuota::isOver()) {
+                return false;
             }
 
             $response = Http::timeout(5)->get('https://www.googleapis.com/books/v1/volumes', [
