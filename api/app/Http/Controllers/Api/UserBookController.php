@@ -860,12 +860,11 @@ class UserBookController extends Controller
 
                 // If we have rich data from external source, use it
                 if (! empty($externalBook['title']) && $externalBook['title'] !== 'Book - '.$isbn) {
+                    $book = ['isbn' => $isbn, 'title' => $externalBook['title'], 'authors' => $externalBook['authors'] ?? null];
+
                     return [
-                        'isbn' => $isbn,
-                        'title' => $externalBook['title'],
-                        'authors' => $externalBook['authors'] ?? null,
-                        'thumbnail' => $externalBook['thumbnail'] ?? null,
-                        'description' => $externalBook['description'] ?? null,
+                        ...$book,
+                        ...BookCompleter::takeable($book, $externalBook),
                         'amazon_asin' => $externalBook['amazon_asin'] ?? null,
                         'google_id' => $externalBook['google_id'] ?? null,
                         'publisher' => $externalBook['publisher'] ?? null,

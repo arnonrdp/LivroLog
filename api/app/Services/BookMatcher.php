@@ -15,6 +15,16 @@ class BookMatcher
     // Another work about the book, or several books sold as one, often credited to the same author
     private const OTHER_WORK = '/\b(quadrinhos|graphic novel|hq|manga|comics?|resumo|resumen|summary|analise|analysis|study guide|guia de (?:estudo|leitura)|roteiro|box|boxset|kit|trilogia|trilogy|colorir)\b/';
 
+    // Enough to tell these languages apart in a synopsis
+    private const COMMON_WORDS = [
+        'pt' => ['o', 'a', 'os', 'as', 'um', 'uma', 'de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'e', 'é', 'que', 'não', 'com', 'para', 'por', 'seu', 'sua', 'mas', 'ao', 'são', 'ele', 'ela'],
+        'en' => ['the', 'a', 'an', 'and', 'of', 'to', 'in', 'is', 'his', 'her', 'with', 'for', 'that', 'on', 'was', 'by', 'from', 'who', 'their', 'as', 'but', 'he', 'she', 'it', 'this'],
+        'es' => ['el', 'la', 'los', 'las', 'un', 'una', 'de', 'del', 'en', 'y', 'es', 'que', 'no', 'con', 'para', 'por', 'su', 'sus', 'pero', 'al', 'se', 'lo', 'más'],
+        'fr' => ['le', 'la', 'les', 'un', 'une', 'de', 'des', 'du', 'et', 'est', 'dans', 'que', 'qui', 'pour', 'sur', 'avec', 'au', 'son', 'sa', 'ne', 'pas', 'en', 'il', 'elle'],
+        'it' => ['il', 'lo', 'la', 'i', 'gli', 'le', 'un', 'una', 'di', 'del', 'della', 'e', 'è', 'che', 'non', 'con', 'per', 'nel', 'suo', 'sua', 'ma', 'ha', 'in'],
+        'de' => ['der', 'die', 'das', 'und', 'ist', 'ein', 'eine', 'mit', 'den', 'dem', 'von', 'zu', 'auf', 'nicht', 'sich', 'im', 'für', 'er', 'sie', 'in'],
+    ];
+
     private const NAME_PARTICLES = ['de', 'da', 'do', 'das', 'dos', 'del', 'di', 'du', 'e', 'and', 'van', 'von', 'la', 'le', 'jr', 'junior', 'filho', 'sr'];
 
     /**
@@ -189,6 +199,14 @@ class BookMatcher
     }
 
     /**
+     * Whether two records are the same edition
+     */
+    public static function sameIsbn(mixed $a, mixed $b): bool
+    {
+        return array_intersect(self::isbnsOf($a), self::isbnsOf($b)) !== [];
+    }
+
+    /**
      * The ways the same ISBN may be stored: 13 digits and, for the 978 ones, 10.
      */
     public static function isbnForms(?string $isbn): array
@@ -228,6 +246,38 @@ class BookMatcher
     public static function isPortuguese(?string $language): bool
     {
         return str_starts_with(strtolower(self::languageCode($language) ?? ''), 'pt');
+    }
+
+    /**
+     * Whether a text may go with a book in that language. Google has English synopses in records that it calls "pt-BR",
+     * so the text itself decides, and the label only when the text is too short to tell.
+     */
+    public static function isInLanguage(?string $text, ?string $language, ?string $label = null): bool
+    {
+        $code = fn (?string $language) => substr(strtolower(self::languageCode($language) ?? ''), 0, 2);
+        $actual = self::textLanguage($text) ?? $code($label);
+
+        return $actual === '' || $code($language) === '' || $actual === $code($language);
+    }
+
+    /**
+     * Whether the record of a Brazilian book came with the synopsis of the original. Google also calls "pt-BR"
+     * books that are in English, and there the synopsis is right and the label is wrong, so the ISBN has to agree.
+     */
+    public static function hasForeignSynopsis(array $book): bool
+    {
+        return self::isBrazilian($book) && ! self::isInLanguage($book['description'] ?? null, $book['language'] ?? null);
+    }
+
+    private static function textLanguage(?string $text): ?string
+    {
+        preg_match_all('/\p{L}+/u', Str::lower(strip_tags((string) $text)), $words);
+        $hits = array_map(fn (array $common) => count(array_intersect($words[0], $common)), self::COMMON_WORDS);
+        arsort($hits);
+        [$most, $second] = array_values($hits);
+
+        // ponytail: six languages; the share keeps the others, like Dutch, from passing for one of them
+        return $most >= 4 && $most > $second && $most >= 0.15 * count($words[0]) ? array_key_first($hits) : null;
     }
 
     /**

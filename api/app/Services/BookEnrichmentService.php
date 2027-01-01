@@ -31,6 +31,7 @@ class BookEnrichmentService
                 ];
             }
 
+            $skipFields = [...$skipFields, ...BookCompleter::forbidden($book, $this->comparable($googleBookData))];
             $enrichedData = $this->extractEnrichedData($googleBookData, $book, $skipFields);
             $book->update($enrichedData);
 
@@ -53,6 +54,25 @@ class BookEnrichmentService
                 'book_id' => $book->id,
             ];
         }
+    }
+
+    /**
+     * Google's answer with the names of our fields
+     */
+    private function comparable(array $googleBookData): array
+    {
+        $volumeInfo = $googleBookData['volumeInfo'] ?? [];
+        $identifiers = array_column($volumeInfo['industryIdentifiers'] ?? [], 'identifier', 'type');
+
+        return [
+            'isbn_13' => $identifiers['ISBN_13'] ?? null,
+            'isbn_10' => $identifiers['ISBN_10'] ?? null,
+            'title' => $volumeInfo['title'] ?? '',
+            'authors' => implode(', ', $volumeInfo['authors'] ?? []),
+            'language' => $volumeInfo['language'] ?? null,
+            'description' => $volumeInfo['description'] ?? null,
+            'thumbnail' => $volumeInfo['imageLinks']['thumbnail'] ?? null,
+        ];
     }
 
     /**
@@ -573,6 +593,10 @@ class BookEnrichmentService
                     ? str_replace('http:', 'https:', $volumeInfo['imageLinks']['thumbnail'])
                     : null,
             ], $enrichedData);
+
+            if (BookMatcher::hasForeignSynopsis($bookData)) {
+                unset($bookData['description']);
+            }
 
             // Merge additional data (e.g., amazon_asin from search results)
             if (! empty($additionalData['amazon_asin'])) {

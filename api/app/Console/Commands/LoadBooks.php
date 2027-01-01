@@ -98,6 +98,10 @@ class LoadBooks extends Command
             return "already there as \"{$same}\"";
         }
 
+        if (! BookMatcher::isInLanguage($row['description'] ?? null, $row['language'])) {
+            unset($row['description']);
+        }
+
         return [
             ...array_map(fn (mixed $text) => mb_substr((string) $text, 0, 255), Arr::only($row, ['title', 'authors', 'publisher'])),
             ...Arr::only($row, ['language', 'source', 'source_id', 'source_work_id', 'published_date', 'page_count', 'format', 'thumbnail', 'description']),

@@ -40,7 +40,7 @@ class LoadBooksTest extends TestCase
     private function google(array $volumeInfo): void
     {
         Http::fake([
-            'www.googleapis.com/*' => Http::response(['items' => [['id' => 'ebook', 'volumeInfo' => $volumeInfo]]]),
+            'www.googleapis.com/*' => Http::response(['items' => [['id' => 'ebook', 'volumeInfo' => $volumeInfo + ['industryIdentifiers' => [['type' => 'ISBN_13', 'identifier' => self::DUNE['isbn']]]]]]]),
             '*' => Http::response('', 404),
         ]);
     }
@@ -80,6 +80,15 @@ class LoadBooksTest extends TestCase
         $this->assertStringContainsString('A empregada: already there as "The Housemaid"', $output);
         $this->assertStringContainsString('Another one: same ISBN or ASIN as "Duna"', $output);
         $this->assertEquals($housemaid->updated_at, $housemaid->fresh()->updated_at);
+    }
+
+    public function test_leaves_out_a_synopsis_in_another_language(): void
+    {
+        Http::fake();
+
+        $this->load([[...self::DUNE, 'description' => 'On the desert planet, a young man and his mother fight for the spice that everyone is after.']]);
+
+        $this->assertNull(Book::sole()->description);
     }
 
     public function test_undo_keeps_what_readers_use(): void

@@ -461,7 +461,7 @@ class GoodReadsImportTest extends TestCase
         $this->import($this->row(['Title' => 'Crime e Castigo', 'Author' => 'Fyodor Dostoevsky', 'ISBN13' => '9788573266467']));
 
         $book = $this->user->books()->sole();
-        $this->assertSame(['9788573266467', 'Raskólnikov', null, null], [$book->isbn, $book->description, $book->publisher, $book->page_count]);
+        $this->assertSame(['9788573266467', null, null, null], [$book->isbn, $book->description, $book->publisher, $book->page_count]);
     }
 
     public function test_catalogue_book_must_have_the_same_title_and_author(): void

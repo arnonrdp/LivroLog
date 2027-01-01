@@ -327,10 +327,14 @@ class GoodReadsImportService
             return $book;
         }
 
-        // Another edition of the reader's book: the work is the same, but not who published it, when and how long it is
+        // Another edition of the reader's book: the work is the same, but not its cover, its synopsis, who published it, when and how long it is
         if ($rowIsbn = $isbn === $rowIsbn ? null : $this->unusedIsbn($rowIsbn)) {
-            $found = Arr::except($found, ['publisher', 'page_count', 'published_date']);
+            $found = Arr::except($found, ['thumbnail', 'description', 'publisher', 'page_count', 'published_date']);
             [$isbn, $asin, $googleId] = [$rowIsbn, null, null];
+        }
+
+        if (BookMatcher::hasForeignSynopsis($found)) {
+            unset($found['description']);
         }
 
         return $this->createBook([

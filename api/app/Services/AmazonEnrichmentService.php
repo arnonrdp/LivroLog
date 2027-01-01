@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Book;
 use App\Services\Amazon\AmazonProviderFactory;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -571,6 +572,8 @@ class AmazonEnrichmentService
         ];
 
         $filledFields = [];
+        // The ASIN of a printed book is its ISBN-10
+        $amazonData = Arr::except($amazonData, BookCompleter::forbidden($book, [...$amazonData, 'isbn_10' => $amazonData['isbn_10'] ?? $amazonData['amazon_asin'] ?? null]));
 
         // Phase 2: Full data update (when PA-API is available)
         if (isset($amazonData['amazon_asin']) && ! empty($amazonData['amazon_asin'])) {

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Book;
 use App\Services\Providers\GoogleBooksProvider;
+use Illuminate\Support\Arr;
 
 /**
  * Gives a book of the catalogue the cover and the synopsis it lacks. Never changes what it has.
@@ -29,10 +30,9 @@ class BookCompleter
             $book->thumbnail = AmazonEnrichmentService::coverUrl($asin);
         }
 
-        if (self::isIncomplete($book)) {
-            // By title: Google's record of a printed book is mostly bare, and the synopsis is in the e-book's
-            $author = trim(explode(',', (string) $book->authors)[0]);
-            $result = $this->google->search(trim("{$book->title} {$author}"), ['title' => $book->title, 'author' => $author, 'import' => $import]);
+        // Only a record with the same ISBN will do, so without one there is nothing to ask for
+        if (self::isIncomplete($book) && $isbn = BookMatcher::isbn13($book->isbn)) {
+            $result = $this->google->search($isbn, ['import' => $import]);
 
             $this->fill($book, $result['books']);
             $book->enriched_at = ($result['retry'] ?? false) ? null : now();
@@ -46,19 +46,42 @@ class BookCompleter
      */
     public function fill(Book $book, array $found): void
     {
-        $language = fn (mixed $book) => substr(strtolower(BookMatcher::languageCode($book['language'] ?? null) ?? ''), 0, 2);
-
-        foreach (self::FIELDS as $field) {
-            if (filled($book->$field)) {
-                continue;
+        foreach ($found as $other) {
+            foreach (self::takeable($book, $other) as $field => $value) {
+                if (blank($book->$field)) {
+                    $book->$field = $value;
+                }
             }
-
-            // A synopsis in another language is no use
-            $candidates = array_filter($found, fn (array $other) => filled($other[$field] ?? null)
-                && (! $language($other) || ! $language($book) || $language($other) === $language($book)));
-
-            $book->$field = BookMatcher::best($candidates, $book->title, $book->authors, $book->isbn)[$field] ?? null;
         }
+    }
+
+    /**
+     * The cover and the synopsis that a book may take from a record found outside. Another ISBN is another
+     * edition, with its own cover, and maybe an adaptation: the same title and author are not enough.
+     *
+     * @return array<string, string>
+     */
+    public static function takeable(mixed $book, array $found): array
+    {
+        if (! BookMatcher::sameIsbn($book, $found) || ! BookMatcher::plausible($found, (string) $book['title'], $book['authors'] ?? null)) {
+            return [];
+        }
+
+        $fields = array_filter(Arr::only($found, self::FIELDS), filled(...));
+
+        return BookMatcher::isInLanguage($fields['description'] ?? null, $book['language'] ?? null, $found['language'] ?? null)
+            ? $fields
+            : Arr::except($fields, 'description');
+    }
+
+    /**
+     * What may not be taken, for who fills several fields at once
+     *
+     * @return string[]
+     */
+    public static function forbidden(mixed $book, array $found): array
+    {
+        return array_values(array_diff(self::FIELDS, array_keys(self::takeable($book, $found))));
     }
 
     public static function isIncomplete(mixed $book): bool
