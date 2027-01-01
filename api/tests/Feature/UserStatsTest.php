@@ -246,6 +246,10 @@ class UserStatsTest extends TestCase
         $byMonth = $response->json('by_month');
         $may = collect($byMonth)->first(fn ($m) => $m['year'] === 2024 && $m['month'] === 5);
 
+        // A book that the reader gave up was not read, even with a date
+        $user->books()->attach(Book::factory()->create()->id, ['added_at' => now(), 'read_at' => '2024-05-20', 'reading_status' => 'abandoned']);
+        $this->getJson("/users/{$user->username}/stats")->assertJson(['by_status' => ['abandoned' => 1], 'by_month' => [['year' => 2024, 'month' => 5, 'count' => 1]]]);
+
         // Should still appear in by_month since read_at is set
         $this->assertNotNull($may);
         $this->assertEquals(1, $may['count']);

@@ -19,10 +19,14 @@ import { htmlLang } from '@/locales'
 import { useMeta } from 'quasar'
 import { onMounted, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAuthStore, useUserStore } from './stores'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore, useGoodReadsImportStore, useUserStore } from './stores'
 
 const userStore = useUserStore()
 const authStore = useAuthStore()
+const importStore = useGoodReadsImportStore()
+const route = useRoute()
+const router = useRouter()
 const { locale, t } = useI18n({ useScope: 'global' })
 
 // useMeta only appends, so the ones from index.html would stay as a second, generic description
@@ -53,5 +57,10 @@ onMounted(() => {
   if (typeof userStore.me.locale === 'string' && userStore.me.locale) {
     locale.value = userStore.me.locale
   }
+
+  // Who left while an import was running hears how it ended on any page; the shelf asks by itself
+  router.isReady().then(() => {
+    if (authStore.isAuthenticated && route.path !== '/home') importStore.getGoodReadsImportsLatest()
+  })
 })
 </script>

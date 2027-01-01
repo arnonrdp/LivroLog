@@ -63,7 +63,9 @@ class BookMatcher
             return null;
         }
 
-        usort($matches, fn (array $a, array $b) => self::preference($b['book']) <=> self::preference($a['book']));
+        // The very title before the one with a note on the edition
+        $order = fn (mixed $book) => [self::isLiteralTitle($title, $book['title'] ?? '', $book['subtitle'] ?? ''), ...self::preference($book)];
+        usort($matches, fn (array $a, array $b) => $order($b['book']) <=> $order($a['book']));
 
         return $matches[0]['book'] ?? null;
     }
@@ -136,7 +138,8 @@ class BookMatcher
     }
 
     /**
-     * Same title, whatever the accents, case, punctuation, leading article and notes in parentheses.
+     * Same title, whatever the accents, case, punctuation, leading article and notes in parentheses or on the
+     * edition: "Pai Rico, Pai Pobre - Edição de 20 anos" is the one that was asked for, not a sequel of it.
      */
     public static function sameTitle(string $wanted, string $title, ?string $subtitle = null): bool
     {
@@ -144,6 +147,14 @@ class BookMatcher
             return false;
         }
 
+        [$main, $rest] = self::splitTitle("$title: $subtitle");
+
+        return self::isLiteralTitle($wanted, $title, $subtitle)
+            || ($main !== '' && $main === self::normalizeTitle($wanted) && preg_match('/^(nova |\d+a? )?(edicao|edition|ed)\b/', $rest));
+    }
+
+    private static function isLiteralTitle(string $wanted, string $title, ?string $subtitle): bool
+    {
         $wanted = self::normalizeTitle($wanted);
 
         return $wanted !== '' && in_array($wanted, [self::normalizeTitle($title), self::normalizeTitle("$title $subtitle")], true);

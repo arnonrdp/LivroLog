@@ -189,7 +189,6 @@
   "connect-google": "Connect Google",
   "contains-spoilers": "Contains spoilers",
   "content": "Review content",
-  "content-required": "Review content is required",
   "copied": "Link copied",
   "copy-link": "Copy link",
   "current": "Current",
@@ -623,7 +622,9 @@
     "my-format": "Format of my copy",
     "my-format-hint": "Changes only your copy",
     "use-this": "Use this cover on my shelf",
-    "also-known-as": "Also: {title}"
+    "also-known-as": "Also: {title}",
+    "added-another": "Book added, but you already have another edition of it on your shelf: “{title}”",
+    "take-this-off": "Take this one off"
   },
   "scanner": {
     "open": "Scan the barcode",
@@ -636,5 +637,15 @@
     "next": "Scan the next",
     "other-cover": "On your shelf, with another cover",
     "not-found": "We couldn't find ISBN {isbn}. Search by title"
+  },
+  "edit-review": "Edit review",
+  "rating-required": "Tap the stars to give a rating from 1 to 5",
+  "import-preparing": "Preparing the import",
+  "import-preparing-desc": "It starts within 1 minute.",
+  "remove-book": {
+    "title": "Take it off the shelf?",
+    "text": "“{title}” leaves your shelf.",
+    "with-review": "“{title}” leaves your shelf, and your review is deleted with it. This cannot be undone.",
+    "confirm": "Take off the shelf"
   }
 }

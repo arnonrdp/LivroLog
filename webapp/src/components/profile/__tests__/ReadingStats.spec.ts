@@ -52,6 +52,7 @@ vi.mock('vue-i18n', () => ({
   })
 }))
 
+import { translateGenre } from '@/locales/genres'
 import ReadingStats from '../ReadingStats.vue'
 
 const globalStubs = {
@@ -308,5 +309,12 @@ describe('ReadingStats - hasData computed', () => {
     await flushPromises()
 
     expect(wrapper.find('.reading-stats').exists()).toBe(true)
+  })
+
+  it('gives the genres in Portuguese, and leaves the ones it does not know', () => {
+    expect(translateGenre('Juvenile Fiction', 'pt-BR')).toBe('Ficção infantojuvenil')
+    expect(translateGenre('FICTION', 'pt')).toBe('Ficção')
+    expect(translateGenre('Fantasy / Epic / Xyz', 'pt')).toBe('Fantasia / Épico / Xyz')
+    expect(translateGenre('Fiction', 'en')).toBe('Fiction')
   })
 })

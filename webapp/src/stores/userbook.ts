@@ -22,8 +22,6 @@ export const useUserBookStore = defineStore('userbook', {
     _isLoading: false
   }),
 
-  persist: true,
-
   getters: {
     book: (state) => state._book,
     isLoading: (state) => state._isLoading,
@@ -100,7 +98,7 @@ export const useUserBookStore = defineStore('userbook', {
       this._isLoading = true
       const userStore = useUserStore()
 
-      // Another edition of the same work does not count: some readers have both
+      // Another edition of the same work does not count: some readers have both, and get a notice below
       if (userStore.me.books?.some((mine) => isSameEdition(mine, book))) {
         this._isLoading = false
         return false
@@ -181,6 +179,9 @@ export const useUserBookStore = defineStore('userbook', {
               })
             }
           }
+
+          if (addedBook && this.warnOtherEdition(addedBook)) return true
+
           Notify.create({
             message: i18n.global.t('book-added-to-library'),
             type: 'positive',
@@ -198,6 +199,27 @@ export const useUserBookStore = defineStore('userbook', {
           throw error
         })
         .finally(() => (this._isLoading = false))
+    },
+
+    /** Only after it is added, since a book from outside has no work until then. Some readers do have two editions */
+    warnOtherEdition(added: Book): boolean {
+      const other = useUserStore().me.books?.find((mine) => !!added.work_id && mine.work_id === added.work_id && mine.id !== added.id)
+      if (!other) return false
+
+      Notify.create({
+        message: i18n.global.t('editions.added-another', { title: other.title }),
+        timeout: 12000,
+        type: 'warning',
+        actions: [
+          {
+            label: i18n.global.t('editions.take-this-off'),
+            color: 'dark',
+            noCaps: true,
+            handler: () => void this.deleteUserBook(added.id).catch(() => undefined)
+          }
+        ]
+      })
+      return true
     },
 
     async patchUserBook(

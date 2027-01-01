@@ -1,5 +1,6 @@
 import { i18n } from '@/locales'
 import type { GoodReadsImport, ReadingStatus } from '@/models'
+import router from '@/router'
 import api from '@/utils/axios'
 import { trackShelfSize } from '@/utils/trackShelfSize'
 import { defineStore } from 'pinia'
@@ -21,6 +22,7 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
   state: () => ({
     _import: null as GoodReadsImport | null,
     _isLoading: false,
+    _isWatched: false, // The window that shows the progress and the result is open
     _unresolved: (LocalStorage.getItem(UNRESOLVED_KEY) ?? []) as UnresolvedBook[]
   }),
 
@@ -82,6 +84,10 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
       if (!this._import?.active) this._import = null
     },
 
+    setWatched(isWatched: boolean) {
+      this._isWatched = isWatched
+    },
+
     setUnresolved(books: UnresolvedBook[]) {
       this._unresolved = books
       LocalStorage.set(UNRESOLVED_KEY, books)
@@ -90,6 +96,33 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
     poll() {
       clearTimeout(pollTimer)
       pollTimer = setTimeout(() => this.getGoodReadsImportsLatest(), POLL_INTERVAL)
+    },
+
+    /** For who left the window: how it ended stays on the screen until they close it */
+    announce({ failed, imported, reading_status, skipped }: GoodReadsImport) {
+      const t = i18n.global.t
+      const results = [t('import-result.imported', imported)]
+      if (skipped > 0) results.push(t('import-result.skipped', skipped))
+      if (failed > 0) results.push(t(reading_status ? 'paste-list.unresolved' : 'import-result.failed', failed))
+      const toChoose = failed > 0 && !!reading_status
+
+      Notify.create({
+        message: t('import-completed'),
+        caption: results.join(' · '),
+        multiLine: true,
+        timeout: 0,
+        type: failed > 0 ? 'warning' : 'positive',
+        actions: [
+          {
+            label: t(toChoose ? 'paste-list.resolve' : 'paste-list.see-shelf'),
+            color: failed > 0 ? 'dark' : 'white',
+            noCaps: true,
+            handler: () => void router.push(toChoose ? '/add' : '/home')
+          },
+          { label: t('close'), color: failed > 0 ? 'dark' : 'white', noCaps: true }
+        ],
+        onDismiss: () => this.dismiss()
+      })
     },
 
     receive(latest: GoodReadsImport | null) {
@@ -104,6 +137,12 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
           useUserBookStore().getUserBooks()
         }
       } else if (latest && (previous?.id !== latest.id || previous.active)) {
+        // In a tab that nobody is looking at, the result waits: until it is shown, the API keeps it as not seen
+        if (document.hidden) {
+          document.addEventListener('visibilitychange', () => this.getGoodReadsImportsLatest(), { once: true })
+          return
+        }
+
         this._import = latest
         this.postGoodReadsImportsSeen(latest.id)
         const status = latest.reading_status
@@ -111,7 +150,7 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
           const lines = (latest.failed_titles ?? []).map((line) => ({ line, status }))
           this.setUnresolved([...this._unresolved.filter(({ line }) => !latest.failed_titles?.includes(line)), ...lines])
         }
-        Notify.create({ message: i18n.global.t('import-completed'), type: 'positive' })
+        if (!this._isWatched) this.announce(latest)
         const { total, imported, skipped, failed } = latest
         window.gtag?.('event', 'import_completed', { total, imported, skipped, failed })
         useUserBookStore()

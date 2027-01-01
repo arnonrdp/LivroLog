@@ -359,4 +359,19 @@ class ReviewTest extends TestCase
             'is_spoiler' => true,
         ]);
     }
+
+    public function test_a_rating_alone_is_saved_and_everything_can_be_edited_later(): void
+    {
+        $user = User::factory()->create();
+        $book = Book::factory()->create();
+        Sanctum::actingAs($user);
+
+        $id = $this->postJson('/reviews', ['book_id' => $book->id, 'rating' => 4, 'content' => '', 'visibility_level' => 'public'])
+            ->assertCreated()->assertJson(['rating' => 4, 'content' => ''])->json('id');
+
+        $this->putJson("/reviews/$id", ['rating' => 2, 'title' => 'Mudei de ideia', 'content' => 'Reli e não gostei.'])
+            ->assertOk()->assertJson(['rating' => 2, 'title' => 'Mudei de ideia', 'content' => 'Reli e não gostei.']);
+        $this->putJson("/reviews/$id", ['visibility_level' => 'private'])->assertJson(['content' => 'Reli e não gostei.']);
+        $this->putJson("/reviews/$id", ['title' => '', 'content' => ''])->assertOk()->assertJson(['title' => null, 'content' => '', 'rating' => 2]);
+    }
 }

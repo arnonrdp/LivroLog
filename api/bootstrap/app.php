@@ -3,6 +3,7 @@
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\OptionalAuth;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\SocialMediaCrawlerMiddleware;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
@@ -25,6 +26,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Add security headers to all requests
         $middleware->append(SecurityHeaders::class);
+
+        // To all of them, so that it also sees what the authentication refuses
+        $middleware->append(SetLocale::class);
 
         // Add social media crawler middleware to web routes
         $middleware->web(append: [

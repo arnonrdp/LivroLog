@@ -160,11 +160,13 @@ describe('Review Store', () => {
       })
 
       const store = useReviewStore()
-      await store.postReviews({
-        book_id: 'B-TEST-1234',
-        rating: 5,
-        visibility_level: 'public'
-      })
+      await expect(
+        store.postReviews({
+          book_id: 'B-TEST-1234',
+          rating: 5,
+          visibility_level: 'public'
+        })
+      ).rejects.toBeDefined()
 
       expect(store._isLoading).toBe(false)
     })
@@ -189,7 +191,7 @@ describe('Review Store', () => {
       })
 
       const store = useReviewStore()
-      await store.putReviews(1, { rating: 6 }) // Invalid rating
+      await expect(store.putReviews(1, { rating: 6 })).rejects.toBeDefined()
 
       expect(store._isLoading).toBe(false)
     })
@@ -218,7 +220,7 @@ describe('Review Store', () => {
       const store = useReviewStore()
       store._reviews = [...mockReviews]
 
-      await store.deleteReviews(1)
+      await expect(store.deleteReviews(1)).rejects.toBeDefined()
 
       expect(store._reviews).toHaveLength(2) // Review should still be there
       expect(store._isLoading).toBe(false)

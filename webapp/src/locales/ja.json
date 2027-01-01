@@ -190,7 +190,6 @@
   "connect-google": "Googleを接続します",
   "contains-spoilers": "ネタバレが含まれています",
   "content": "コンテンツを確認します",
-  "content-required": "レビューコンテンツが必要です",
   "copied": "リンクをコピーしました",
   "copy-link": "リンクをコピー",
   "create": "作成",
@@ -623,7 +622,9 @@
     "my-format": "自分の本の形式",
     "my-format-hint": "自分の本だけに反映されます",
     "use-this": "この表紙を本棚で使う",
-    "also-known-as": "別タイトル: {title}"
+    "also-known-as": "別タイトル: {title}",
+    "added-another": "本を追加しましたが、同じ作品の別の版がすでに本棚にあります：「{title}」",
+    "take-this-off": "この版を外す"
   },
   "scanner": {
     "open": "バーコードを読み取る",
@@ -636,5 +637,15 @@
     "next": "次を読み取る",
     "other-cover": "別の表紙で本棚にあります",
     "not-found": "ISBN {isbn} は見つかりませんでした。タイトルで検索してください"
+  },
+  "edit-review": "レビューを編集",
+  "rating-required": "星をタップして1から5で評価してください",
+  "import-preparing": "インポートを準備しています",
+  "import-preparing-desc": "1分以内に始まります。",
+  "remove-book": {
+    "title": "本棚から外しますか？",
+    "text": "「{title}」を本棚から外します。",
+    "with-review": "「{title}」を本棚から外し、あなたのレビューも一緒に削除します。この操作は元に戻せません。",
+    "confirm": "本棚から外す"
   }
 }

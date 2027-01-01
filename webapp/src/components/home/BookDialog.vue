@@ -9,7 +9,7 @@
     :library-loading="libraryLoading"
     :reviews="bookReviews"
     @add="addToLibrary"
-    @remove="removeFromLibrary"
+    @remove="showRemoveDialog = true"
     @replace-cover="openReplaceDialog"
     @update-pivot="onUpdateBookData"
   >
@@ -90,6 +90,18 @@
                     <q-tooltip>{{ getVisibility(review.visibility_level).tooltip }}</q-tooltip>
                   </q-btn>
                   <span data-testid="review-visibility-status" style="display: none">{{ review.visibility_level }}</span>
+                  <q-btn
+                    :aria-label="$t('edit')"
+                    color="grey-8"
+                    data-testid="edit-review-btn"
+                    dense
+                    flat
+                    icon="edit"
+                    size="sm"
+                    @click="editReview(review)"
+                  >
+                    <q-tooltip>{{ $t('edit') }}</q-tooltip>
+                  </q-btn>
                   <q-btn class="text-red-6" data-testid="delete-review-btn" dense flat icon="delete" size="sm" @click="deleteReview(review.id)">
                     <q-tooltip>{{ $t('delete') }}</q-tooltip>
                   </q-btn>
@@ -105,10 +117,10 @@
         <div class="text-body2">{{ $t('add-to-library-to-review', 'Adicione este livro à sua estante para poder avaliá-lo') }}</div>
       </div>
 
-      <div v-if="canAddReview" class="q-mt-md">
+      <div v-if="canAddReview || editingReview" ref="reviewFormSection" class="q-mt-md">
         <div class="text-subtitle1 q-mb-md row items-center">
-          <q-icon class="q-mr-sm" name="add_comment" />
-          {{ $t('add-review') }}
+          <q-icon class="q-mr-sm" :name="editingReview ? 'edit' : 'add_comment'" />
+          {{ $t(editingReview ? 'edit-review' : 'add-review') }}
         </div>
 
         <div class="row items-center q-col-gutter-md q-mb-md">
@@ -121,6 +133,7 @@
               icon="star_border"
               icon-selected="star"
               :max="5"
+              no-reset
               size="1.5em"
             />
           </div>
@@ -157,14 +170,14 @@
           class="q-mb-xs"
           counter
           data-testid="review-content-input"
-          :label="$t('content')"
+          :label="$t('content') + ' (' + $t('optional') + ')'"
           :maxlength="2000"
           outlined
           rows="3"
-          :rules="[(val: string) => !!val || $t('content-required')]"
           type="textarea"
         />
-        <q-btn v-if="canAddReview" color="primary" data-testid="submit-review-btn" :label="$t('save')" :loading="loading" @click="handleSave" />
+        <q-btn color="primary" data-testid="submit-review-btn" :label="$t('save')" :loading="loading" @click="handleSave" />
+        <q-btn v-if="editingReview" class="q-ml-sm" color="grey-8" flat :label="$t('cancel')" @click="resetReviewForm" />
       </div>
     </template>
   </BookDetailsPanel>
@@ -186,6 +199,29 @@
     </q-card>
   </q-dialog>
 
+  <q-dialog v-model="showRemoveDialog">
+    <q-card style="max-width: 400px">
+      <q-card-section class="text-h6">{{ $t('remove-book.title') }}</q-card-section>
+
+      <q-card-section class="q-pt-none">
+        {{ $t(userReview?.book_id === book?.id ? 'remove-book.with-review' : 'remove-book.text', { title: book?.title }) }}
+      </q-card-section>
+
+      <q-card-actions align="right">
+        <q-btn v-close-popup color="grey-8" flat :label="$t('cancel')" no-caps />
+        <q-btn
+          v-close-popup
+          color="negative"
+          data-testid="confirm-remove-btn"
+          flat
+          :label="$t('remove-book.confirm')"
+          no-caps
+          @click="removeFromLibrary"
+        />
+      </q-card-actions>
+    </q-card>
+  </q-dialog>
+
   <EditionPicker v-if="book" v-model="showReplaceDialog" :book="book" />
 </template>
 
@@ -194,7 +230,7 @@ import { resolvePreferredRegion } from '@/config/amazon'
 import EditionPicker from '@/components/common/EditionPicker.vue'
 import BookDetailsPanel from '@/components/home/BookDetailsPanel.vue'
 import BookTagsSection from '@/components/home/BookTagsSection.vue'
-import type { Book, BookFormat, CreateReviewRequest, ReadingStatus, Review, UpdateReviewRequest } from '@/models'
+import type { Book, BookFormat, ReadingStatus, Review } from '@/models'
 import { useBookStore, useReviewStore, useUserBookStore, useUserStore } from '@/stores'
 import { describeEdition } from '@/utils/edition'
 import { useQuasar } from 'quasar'
@@ -235,8 +271,11 @@ const pollingInterval = ref<number | null>(null)
 const pollingStartTime = ref<Date | null>(null)
 // The edition in the place of props.bookId, after the reader changed the cover
 const replacedId = ref<string | null>(null)
+const editingReview = ref<Review | null>(null)
+const reviewFormSection = ref<globalThis.HTMLElement>()
 const reviewToDelete = ref<string | null>(null)
 const showDeleteDialog = ref(false)
+const showRemoveDialog = ref(false)
 const showReplaceDialog = ref(false)
 const showSpoiler = ref<Record<string, boolean>>({})
 
@@ -256,14 +295,8 @@ const book = computed(() => {
   return bookStore.book
 })
 
-const reviewForm = ref<CreateReviewRequest>({
-  book_id: '',
-  content: '',
-  is_spoiler: false,
-  rating: 5,
-  title: '',
-  visibility_level: 'public'
-})
+const emptyReview = { content: '', is_spoiler: false, rating: 0, title: '', visibility_level: 'public' as Review['visibility_level'] }
+const reviewForm = ref({ ...emptyReview })
 
 const bookReviews = computed(() => {
   return book.value?.reviews || []
@@ -423,8 +456,8 @@ watch(showDialog, async (newValue) => {
     }
 
     if (!props.bookData) {
-      bookStore.$patch({ _book: null })
-      userBookStore.$patch({ _book: {} as Book })
+      bookStore._book = null
+      userBookStore._book = {} as Book
     }
   }
 })
@@ -435,7 +468,7 @@ watch(
   (id, oldId) => {
     if (showDialog.value && id && oldId && id !== oldId && oldId === getBookId()) {
       replacedId.value = id
-      bookStore.$patch({ _book: userBookStore.book })
+      bookStore._book = userBookStore.book
       updateLibraryStatus()
     }
   }
@@ -490,8 +523,8 @@ function startPolling() {
         // The poll fetches without pivot/reviews; merge over the current book so
         // the Amazon fields refresh without wiping the user's reading data
         const merged = { ...book.value, ...updatedBook }
-        bookStore.$patch({ _book: merged })
-        userBookStore.$patch({ _book: merged })
+        bookStore._book = merged
+        userBookStore._book = merged
 
         if (updatedBook.asin_status === 'completed' || updatedBook.asin_status === 'failed') {
           stopPolling()
@@ -547,14 +580,20 @@ function formatDate(dateString: string) {
 }
 
 function resetReviewForm() {
+  editingReview.value = null
+  reviewForm.value = { ...emptyReview }
+}
+
+function editReview(review: Review) {
+  editingReview.value = review
   reviewForm.value = {
-    book_id: getBookId() || '',
-    title: '',
-    content: '',
-    rating: 5,
-    visibility_level: 'public',
-    is_spoiler: false
+    content: review.content,
+    is_spoiler: review.is_spoiler,
+    rating: review.rating,
+    title: review.title || '',
+    visibility_level: review.visibility_level
   }
+  nextTick(() => reviewFormSection.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
 }
 
 function getVisibility(visibilityLevel: string) {
@@ -599,7 +638,7 @@ async function onUpdateBookData(updates: { read_at?: string; is_private?: boolea
         if (updates.is_private !== undefined) updatedPivot.is_private = updates.is_private
         if (updates.reading_status !== undefined) updatedPivot.reading_status = updates.reading_status
         if (updates.own_format !== undefined) updatedPivot.own_format = updates.own_format
-        userBookStore.$patch({ _book: { ...userBookStore.book, pivot: updatedPivot } })
+        userBookStore._book = { ...userBookStore.book, pivot: updatedPivot }
       }
     })
     .finally(() => {
@@ -640,8 +679,8 @@ async function loadBookReviews() {
 
     const bookData = await bookStore.getBook(bookId, options)
 
-    // Update userBookStore as well for consistency
-    userBookStore.$patch({ _book: bookData })
+    // The whole object: $patch would merge it with the book that was open before, and keep what only that one has
+    userBookStore._book = bookData
 
     return bookData
   } catch (error) {
@@ -669,6 +708,7 @@ async function confirmDelete() {
 
       resetReviewForm()
     })
+    .catch(() => undefined) // The store tells what went wrong
     .finally(() => {
       loading.value = false
       reviewToDelete.value = null
@@ -748,73 +788,40 @@ async function removeFromLibrary() {
 
   await userBookStore
     .deleteUserBook(bookToRemoveId)
-    .then(() => updateLibraryStatus())
+    .then(() => {
+      if (book.value?.reviews) {
+        book.value.reviews = book.value.reviews.filter((review) => review.user_id !== userStore.me.id || review.book_id !== bookToRemoveId)
+      }
+      resetReviewForm()
+      updateLibraryStatus()
+    })
+    .catch(() => undefined) // The store tells what went wrong
     .finally(() => (libraryLoading.value = false))
 }
 
-async function handleSave() {
-  loading.value = true
+function handleSave() {
+  const bookId = getBookId()
+  const old = editingReview.value
+  if (!old && !bookId) return
 
-  const promises = []
-
-  if (reviewForm.value.content.trim()) {
-    const existingReview = userReview.value
-
-    if (existingReview) {
-      const updateData: UpdateReviewRequest = {
-        content: reviewForm.value.content,
-        rating: reviewForm.value.rating,
-        visibility_level: reviewForm.value.visibility_level
-      }
-
-      if (reviewForm.value.title) {
-        updateData.title = reviewForm.value.title
-      }
-      if (reviewForm.value.is_spoiler !== undefined) {
-        updateData.is_spoiler = reviewForm.value.is_spoiler
-      }
-
-      promises.push(reviewStore.putReviews(existingReview.id, updateData))
-    } else {
-      const bookId = getBookId()
-      if (!bookId) {
-        loading.value = false
-        return
-      }
-
-      const createData: CreateReviewRequest = {
-        book_id: bookId,
-        content: reviewForm.value.content,
-        rating: reviewForm.value.rating,
-        visibility_level: reviewForm.value.visibility_level
-      }
-
-      if (reviewForm.value.title) {
-        createData.title = reviewForm.value.title
-      }
-      if (reviewForm.value.is_spoiler !== undefined) {
-        createData.is_spoiler = reviewForm.value.is_spoiler
-      }
-
-      promises.push(reviewStore.postReviews(createData))
-    }
+  if (!reviewForm.value.rating) {
+    $q.notify({ message: t('rating-required'), type: 'warning' })
+    return
   }
 
-  Promise.all(promises)
-    .then(async (responses) => {
-      if (reviewForm.value.content.trim()) {
-        const reviewData = responses[0]
-        if (reviewData) {
-          if (book.value?.reviews) {
-            book.value.reviews = [...book.value.reviews, reviewData]
-          }
-        } else {
-          loadBookReviews()
-        }
+  const review = { ...reviewForm.value, rating: reviewForm.value.rating as Review['rating'] }
+
+  loading.value = true
+  const saved = old ? reviewStore.putReviews(old.id, review) : reviewStore.postReviews({ ...review, book_id: bookId! })
+  saved
+    .then((response: Review) => {
+      if (book.value) {
+        const reviews = book.value.reviews || []
+        book.value.reviews = old ? reviews.map((mine) => (mine.id === old.id ? { ...mine, ...response } : mine)) : [...reviews, response]
       }
       resetReviewForm()
     })
-    .catch(() => $q.notify({ message: t('error-occurred'), type: 'negative' }))
+    .catch(() => undefined) // The store tells what went wrong, and what was written stays in the form
     .finally(() => (loading.value = false))
 }
 

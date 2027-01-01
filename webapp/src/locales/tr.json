@@ -190,7 +190,6 @@
   "connect-google": "Google'ı bağlayın",
   "contains-spoilers": "Spoiler içerir",
   "content": "İçeriği inceleyin",
-  "content-required": "İnceleme İçeriği gereklidir",
   "copied": "Bağlantı kopyalandı",
   "copy-link": "Bağlantıyı kopyala",
   "create": "Oluştur",
@@ -623,7 +622,9 @@
     "my-format": "Kitabımın biçimi",
     "my-format-hint": "Yalnızca senin kitabında değişir",
     "use-this": "Rafımda bu kapağı kullan",
-    "also-known-as": "Diğer adı: {title}"
+    "also-known-as": "Diğer adı: {title}",
+    "added-another": "Kitap eklendi, ama bu eserin başka bir baskısı zaten rafında: “{title}”",
+    "take-this-off": "Bunu çıkar"
   },
   "scanner": {
     "open": "Barkodu tara",
@@ -636,5 +637,15 @@
     "next": "Sıradakini tara",
     "other-cover": "Rafında, başka bir kapakla",
     "not-found": "{isbn} numaralı ISBN bulunamadı. Ada göre ara"
+  },
+  "edit-review": "İncelemeyi düzenle",
+  "rating-required": "1'den 5'e kadar puan vermek için yıldızlara dokun",
+  "import-preparing": "İçe aktarma hazırlanıyor",
+  "import-preparing-desc": "1 dakika içinde başlar.",
+  "remove-book": {
+    "title": "Raftan çıkarılsın mı?",
+    "text": "“{title}” rafından çıkar.",
+    "with-review": "“{title}” rafından çıkar ve incelemen de onunla birlikte silinir. Bu işlem geri alınamaz.",
+    "confirm": "Raftan çıkar"
   }
 }

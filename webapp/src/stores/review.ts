@@ -47,7 +47,10 @@ export const useReviewStore = defineStore('review', {
           Notify.create({ message: i18n.global.t('saved-successfully'), type: 'positive' })
           return response.data
         })
-        .catch((error) => Notify.create({ message: error.response?.data?.message || i18n.global.t('error-occurred'), type: 'negative' }))
+        .catch((error) => {
+          Notify.create({ message: error.response?.data?.message || i18n.global.t('error-occurred'), type: 'negative' })
+          throw error
+        })
         .finally(() => (this._isLoading = false))
     },
 
@@ -59,7 +62,10 @@ export const useReviewStore = defineStore('review', {
           Notify.create({ message: i18n.global.t('updated-successfully'), type: 'positive' })
           return response.data
         })
-        .catch((error) => Notify.create({ message: error.response?.data?.message || i18n.global.t('error-occurred'), type: 'negative' }))
+        .catch((error) => {
+          Notify.create({ message: error.response?.data?.message || i18n.global.t('error-occurred'), type: 'negative' })
+          throw error
+        })
         .finally(() => (this._isLoading = false))
     },
 
@@ -73,7 +79,10 @@ export const useReviewStore = defineStore('review', {
           Notify.create({ message: i18n.global.t('deleted-successfully'), type: 'positive' })
           return true
         })
-        .catch((error) => Notify.create({ message: error.response?.data?.message || i18n.global.t('error-occurred'), type: 'negative' }))
+        .catch((error) => {
+          Notify.create({ message: error.response?.data?.message || i18n.global.t('error-occurred'), type: 'negative' })
+          throw error
+        })
         .finally(() => (this._isLoading = false))
     },
 

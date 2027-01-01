@@ -217,6 +217,24 @@ describe('UserBook Store', () => {
       expect(mockAxios.post).not.toHaveBeenCalled()
     })
 
+    it('should warn that another edition of the work is on the shelf, and take the new one off', async () => {
+      const added = { ...mockBook, id: 'B-TEST-9999', google_id: 'other', work_id: 7 }
+      mockAxios.post.mockResolvedValueOnce({ data: { book: added } })
+      mockAxios.delete.mockResolvedValueOnce({})
+      const create = vi.spyOn(Notify, 'create')
+      const userStore = useUserStore()
+      userStore._me = createMockUser([{ ...mockBook, work_id: 7 }])
+
+      expect(await useUserBookStore().postUserBooks({ ...added, work_id: undefined })).toBe(true)
+      const notice = create.mock.lastCall![0] as { message: string; actions: { handler: () => void }[] }
+      expect(create).toHaveBeenCalledTimes(1)
+      expect(notice.message).toBe('editions.added-another')
+
+      notice.actions[0]!.handler()
+      await vi.waitFor(() => expect(userStore.me.books?.map(({ id }) => id)).toEqual(['B-TEST-1234']))
+      expect(mockAxios.delete).toHaveBeenCalledWith('/user/books/B-TEST-9999')
+    })
+
     it('should add book as private', async () => {
       mockAxios.post.mockResolvedValueOnce({ data: { book: mockBook } })
 

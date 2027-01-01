@@ -1,5 +1,6 @@
 import type { GoodReadsImport } from '@/models'
 import { createPinia, setActivePinia } from 'pinia'
+import { Notify } from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockAxios = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
@@ -17,6 +18,8 @@ vi.mock('quasar', () => ({
 }))
 
 const getUserBooks = vi.hoisted(() => vi.fn(() => Promise.resolve(Array(40))))
+const push = vi.hoisted(() => vi.fn())
+vi.mock('@/router', () => ({ default: { push } }))
 vi.mock('../userbook', () => ({ useUserBookStore: () => ({ getUserBooks }) }))
 
 import { useGoodReadsImportStore } from '../goodreadsimport'
@@ -85,6 +88,49 @@ describe('GoodReads import store', () => {
     expect(store.current?.imported).toBe(40)
     expect(mockAxios.post.mock.calls).toEqual([['/user/goodreads-imports/7/seen']])
     expect(getUserBooks).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells who left the window how it ended, and says nothing to who is looking at it', async () => {
+    const ended = { ...progress(40), imported: 37, skipped: 1, failed: 2, failed_titles: ['Verity', 'Emma'], reading_status: 'read' as const }
+    mockAxios.get.mockResolvedValue({ data: { import: ended } })
+    mockAxios.post.mockResolvedValue({})
+    const store = useGoodReadsImportStore()
+
+    await store.getGoodReadsImportsLatest()
+    const notice = vi.mocked(Notify.create).mock.lastCall![0] as {
+      caption: string
+      timeout: number
+      actions: { handler: () => void }[]
+      onDismiss: () => void
+    }
+    expect(notice).toMatchObject({ caption: 'import-result.imported · import-result.skipped · paste-list.unresolved', timeout: 0 })
+    notice.actions[0]!.handler()
+    expect(push).toHaveBeenCalledWith('/add')
+    notice.onDismiss()
+    expect(store.current).toBeNull()
+
+    vi.mocked(Notify.create).mockClear()
+    store.setWatched(true)
+    await store.getGoodReadsImportsLatest()
+    expect(store.current?.imported).toBe(37)
+    expect(Notify.create).not.toHaveBeenCalled()
+  })
+
+  it('keeps the result for when the tab is looked at again', async () => {
+    mockAxios.get.mockResolvedValue({ data: { import: progress(40) } })
+    mockAxios.post.mockResolvedValue({})
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const store = useGoodReadsImportStore()
+
+    await store.getGoodReadsImportsLatest()
+    expect([store.current, mockAxios.post.mock.calls.length]).toEqual([null, 0])
+
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.current?.imported).toBe(40)
+    expect(mockAxios.post).toHaveBeenCalledWith('/user/goodreads-imports/7/seen')
+    hidden.mockRestore()
   })
 
   it('shows the books that came in and stops polling when the rest waits for tomorrow', async () => {

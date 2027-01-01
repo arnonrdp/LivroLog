@@ -109,7 +109,7 @@ import BookResults from '@/components/common/BookResults.vue'
 import IsbnScanner from '@/components/common/IsbnScanner.vue'
 import BookDialog from '@/components/home/BookDialog.vue'
 import type { Book } from '@/models'
-import { useBookStore, useGoodReadsImportStore } from '@/stores'
+import { useBookStore, useGoodReadsImportStore, useUserBookStore } from '@/stores'
 import api from '@/utils/axios'
 import { trackShelfSize } from '@/utils/trackShelfSize'
 import { symOutlinedBarcodeScanner } from '@quasar/extras/material-symbols-outlined'
@@ -123,6 +123,7 @@ const router = useRouter()
 
 const bookStore = useBookStore()
 const importStore = useGoodReadsImportStore()
+const userBookStore = useUserBookStore()
 
 const books = ref<Book[]>([])
 const searchInput = ref<QInput>()
@@ -179,7 +180,7 @@ function submitAmazonUrl() {
         showAddBookDialog.value = false
         amazonUrl.value = ''
         const messageKey = data.message_key ? `search.${data.message_key}` : 'search.book-added-success'
-        Notify.create({ message: t(messageKey), type: 'positive' })
+        if (!data.book || !userBookStore.warnOtherEdition(data.book)) Notify.create({ message: t(messageKey), type: 'positive' })
         // Navigate to the book page
         if (data.book?.id) {
           router.push(`/books/${data.book.id}`)

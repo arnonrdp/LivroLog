@@ -11,8 +11,6 @@ export const useBookStore = defineStore('book', {
     _isLoading: false
   }),
 
-  persist: true,
-
   getters: {
     book: (state) => state._book,
     books: (state) => state._books,

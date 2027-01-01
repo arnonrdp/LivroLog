@@ -59,9 +59,18 @@
 
         <!-- Import Progress -->
         <div v-if="current?.active" aria-live="polite" class="q-pa-md text-center">
-          <div class="text-h6 q-mb-md">{{ $t('import-in-progress') }}</div>
-          <q-linear-progress :aria-label="$t('import-in-progress')" color="primary" rounded size="12px" :value="current.processed / current.total" />
-          <div class="q-mt-sm">{{ $t('import-progress', { processed: current.processed, total: current.total }) }}</div>
+          <div class="text-h6 q-mb-md">{{ $t(isPreparing ? 'import-preparing' : 'import-in-progress') }}</div>
+          <q-linear-progress
+            :aria-label="$t(isPreparing ? 'import-preparing' : 'import-in-progress')"
+            color="primary"
+            :indeterminate="isPreparing"
+            rounded
+            size="12px"
+            :value="current.processed / current.total"
+          />
+          <div class="q-mt-sm">
+            {{ isPreparing ? $t('import-preparing-desc') : $t('import-progress', { processed: current.processed, total: current.total }) }}
+          </div>
           <p v-if="current.paused" class="q-mb-none q-mt-md text-body1">{{ $t('import-paused', current.waiting) }}</p>
           <template v-else>
             <p v-if="current.waiting > 0" class="q-mb-none q-mt-md text-body2">{{ $t('import-waiting', { count: current.waiting }) }}</p>
@@ -159,7 +168,7 @@
 <script setup lang="ts">
 import { useGoodReadsImportStore } from '@/stores'
 import { useQuasar } from 'quasar'
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
@@ -179,19 +188,30 @@ const importStore = useGoodReadsImportStore()
 const selectedFile = ref<File | null>(null)
 
 const current = computed(() => importStore.current)
+// The queue is read once a minute, so at first nothing moves
+const isPreparing = computed(() => !!current.value && current.value.processed === 0 && current.value.waiting === 0)
 const isOpen = computed({
   get: () => props.modelValue,
   set: (value) => emit('update:modelValue', value)
 })
 
-watch(isOpen, (open) => {
-  if (open) {
-    importStore.getGoodReadsImportsLatest()
-  } else {
-    selectedFile.value = null
-    importStore.dismiss()
-  }
-})
+watch(
+  isOpen,
+  (open, wasOpen) => {
+    if (open) {
+      importStore.setWatched(true)
+      importStore.getGoodReadsImportsLatest()
+    } else if (wasOpen) {
+      selectedFile.value = null
+      importStore.setWatched(false)
+      importStore.dismiss()
+    }
+  },
+  { immediate: true }
+)
+
+// Leaving the page also closes the window
+onUnmounted(() => isOpen.value && importStore.setWatched(false))
 
 function onFileRejected() {
   $q.notify({

@@ -9,6 +9,7 @@ use App\Models\GoodReadsImport;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\Amazon\AmazonOAuthTokenManager;
+use App\Services\BookMatcher;
 use App\Services\GoodReadsImportService;
 use App\Services\Providers\AmazonCreatorsProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -827,5 +828,28 @@ class GoodReadsImportTest extends TestCase
         $this->upload("Nome,Autor\nDom Casmurro,Machado\n")->assertUnprocessable();
 
         $this->assertDatabaseCount('goodreads_imports', 0);
+    }
+
+    public function test_a_note_on_the_edition_does_not_hide_the_book(): void
+    {
+        $other = fn (string $title, string $isbn, string $subtitle = '') => $this->volume($title, 'Robert T. Kiyosaki', $isbn, 'pt-BR', ['subtitle' => $subtitle]);
+        $others = [$other('Pai Rico, Pai Pobre: Guia para Investir', '9788550813615'), $other('Pai Rico, Pai Pobre Para Jovens', '9788550815329', 'Edição Revista')];
+        $this->fakeGoogle(['intitle:"Pai Rico Pai Pobre"' => [...$others, $other('Pai Rico, Pai Pobre - Edição de 20 anos atualizada e ampliada', '9788550801483', 'O que os ricos ensinam')]]);
+
+        $known = Book::count();
+
+        // From Google, and then from our catalogue
+        foreach (['Google', 'ours'] as $_) {
+            $this->paste('Pai Rico Pai Pobre - Robert Kiyosaki')->assertAccepted();
+            $this->getJson('/user/goodreads-imports/latest')->assertJson(['import' => ['imported' => 1, 'failed' => 0]]);
+            $this->assertSame('9788550801483', $this->user->books()->sole()->isbn);
+            $this->assertSame($known + 1, Book::count());
+            $this->user->books()->detach();
+            $this->fakeGoogle([]);
+        }
+
+        $this->assertFalse(BookMatcher::sameTitle('Pai Rico Pai Pobre', $others[0]['title']));
+        $this->assertFalse(BookMatcher::sameTitle('Pai Rico Pai Pobre', $others[1]['title'], 'Edição Revista'));
+        $this->assertFalse(BookMatcher::sameTitle('Duna', 'Duna: Messias - edição de luxo'));
     }
 }

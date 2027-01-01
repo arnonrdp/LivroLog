@@ -208,7 +208,7 @@ class UserBookController extends Controller
             'publisher' => self::VALIDATION_NULLABLE_STRING.'|max:255',
             'published_date' => self::VALIDATION_NULLABLE_STRING,
             'language' => self::VALIDATION_NULLABLE_STRING,
-            'page_count' => 'nullable|integer|min:1',
+            'page_count' => 'nullable|integer|min:0',
             'format' => ['nullable', Rule::in(Book::FORMATS)],
             'is_private' => 'boolean',
             'reading_status' => 'nullable|string|in:want_to_read,reading,read,abandoned,on_hold,re_reading',
@@ -430,7 +430,7 @@ class UserBookController extends Controller
      *     operationId="bRemoveBookFromLibrary",
      *     tags={"User Library"},
      *     summary="Remove book from user's library",
-     *     description="Removes a book from the authenticated user's personal library",
+     *     description="Removes a book from the authenticated user's personal library, along with the review that they wrote of it",
      *     security={{"bearerAuth": {}}},
      *
      *     @OA\Parameter(
@@ -459,7 +459,11 @@ class UserBookController extends Controller
     public function destroy(Request $request, Book $book)
     {
         $user = $request->user();
-        $user->books()->detach($book->id);
+
+        DB::transaction(function () use ($user, $book) {
+            $user->books()->detach($book->id);
+            $user->reviews()->where('book_id', $book->id)->delete();
+        });
 
         return response()->json(['message' => 'Book removed from your library']);
     }

@@ -30,6 +30,9 @@ const SecureLS = (SecureLSModule as unknown as { default?: typeof SecureLSModule
 
 const secureLS = new SecureLS({ encryptionSecret: import.meta.env.VITE_SECURE_LS })
 
+// Both stores used to be saved with the last book that was open, and its synopsis came back in every other book
+for (const key of ['book', 'userbook']) secureLS.remove(key)
+
 pinia.use(
   createPersistedState({
     storage: {

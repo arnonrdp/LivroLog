@@ -469,7 +469,7 @@ class UserController extends Controller
             $byStatusComplete[$status] = $byStatus[$status] ?? 0;
         }
 
-        // 2. Count by month (all books with read_at date)
+        // 2. Count by month (all books with read_at date, but not the ones the reader gave up)
         // Use database-agnostic date extraction (SQLite uses strftime, MySQL uses YEAR/MONTH)
         $driver = DB::connection()->getDriverName();
         if ($driver === 'sqlite') {
@@ -482,6 +482,7 @@ class UserController extends Controller
 
         $byMonth = (clone $baseQuery)
             ->whereNotNull('users_books.read_at')
+            ->where('users_books.reading_status', '!=', 'abandoned')
             ->select(
                 DB::raw("{$yearExpr} as year"),
                 DB::raw("{$monthExpr} as month"),

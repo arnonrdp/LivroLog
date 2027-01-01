@@ -134,6 +134,11 @@ class Book extends Model
         });
 
         static::saving(function ($model) {
+            // Google says 0 pages when it does not know
+            if ($model->isDirty('page_count') && ! $model->page_count) {
+                $model->page_count = null;
+            }
+
             // Who adds a printed book from Amazon may only know its ASIN, which is its ISBN-10
             if (! $model->exists && ! $model->isbn && ($isbn = BookMatcher::isbnsOf($model)[0] ?? null) && static::withIsbn($isbn)->doesntExist()) {
                 $model->isbn = $isbn;

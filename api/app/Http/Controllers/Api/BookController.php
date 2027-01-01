@@ -279,7 +279,7 @@ class BookController extends Controller
                     $fail('The '.$attribute.' field must be a valid date, year (YYYY), or year-month (YYYY-MM).');
                 }
             }],
-            'page_count' => 'nullable|integer|min:1',
+            'page_count' => 'nullable|integer|min:0',
             'format' => ['nullable', Rule::in(Book::FORMATS)],
             'categories' => 'nullable|array',
             'edition' => 'nullable|string|max:50',

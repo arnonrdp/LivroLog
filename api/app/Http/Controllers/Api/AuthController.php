@@ -1247,7 +1247,7 @@ class AuthController extends Controller
             'google_id' => null,
         ]);
 
-        return response()->json(['message' => 'Google account disconnected successfully']);
+        return response()->json(['message' => __('Google account disconnected successfully')]);
     }
 
     /**
@@ -1358,7 +1358,7 @@ class AuthController extends Controller
             $userData['has_google_connected'] = $user->hasGoogleConnected();
 
             return response()->json([
-                'message' => 'Google account connected successfully',
+                'message' => __('Google account connected successfully'),
                 'user' => $userData,
             ]);
 

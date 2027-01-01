@@ -119,7 +119,7 @@
 import BookResults from '@/components/common/BookResults.vue'
 import IsbnScanner from '@/components/common/IsbnScanner.vue'
 import type { Book } from '@/models'
-import { useAuthStore, useBookStore } from '@/stores'
+import { useAuthStore, useBookStore, useUserBookStore } from '@/stores'
 import api from '@/utils/axios'
 import { trackShelfSize } from '@/utils/trackShelfSize'
 import { symOutlinedBarcodeScanner } from '@quasar/extras/material-symbols-outlined'
@@ -131,6 +131,7 @@ import { useRoute, useRouter } from 'vue-router'
 const route = useRoute()
 const router = useRouter()
 const bookStore = useBookStore()
+const userBookStore = useUserBookStore()
 const authStore = useAuthStore()
 const { t } = useI18n()
 
@@ -279,7 +280,9 @@ function submitAmazonUrl() {
         trackShelfSize(data.books_count)
         showAddBookDialog.value = false
         amazonUrl.value = ''
-        Notify.create({ message: t('search.book-added-success'), type: 'positive' })
+        if (!data.book || !userBookStore.warnOtherEdition(data.book)) {
+          Notify.create({ message: t('search.book-added-success'), type: 'positive' })
+        }
         // Navigate to the book page
         if (data.book?.id) {
           router.push(`/books/${data.book.id}`)

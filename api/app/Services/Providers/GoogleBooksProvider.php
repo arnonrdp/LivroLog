@@ -184,7 +184,7 @@ class GoogleBooksProvider implements BookSearchProvider
             'description' => $volumeInfo['description'] ?? null,
             'publisher' => $volumeInfo['publisher'] ?? null,
             'published_date' => $volumeInfo['publishedDate'] ?? null,
-            'page_count' => $volumeInfo['pageCount'] ?? null,
+            'page_count' => ($volumeInfo['pageCount'] ?? 0) ?: null, // 0 when Google does not know
             'language' => $volumeInfo['language'] ?? null,
             'format' => BookMatcher::formatInTitle($volumeInfo['title'].': '.($volumeInfo['subtitle'] ?? '')),
             'categories' => $volumeInfo['categories'] ?? null,

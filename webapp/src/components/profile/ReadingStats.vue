@@ -67,6 +67,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 // Internal imports
+import { translateGenre } from '@/locales/genres'
 import api from '@/utils/axios'
 import type { CategorySeriesItem, ReadingStatus, StatsResponse } from '@/models'
 
@@ -333,7 +334,11 @@ const timeChartOption = computed(() => {
 const categoryChartOption = computed(() => {
   if (!stats.value || stats.value.by_category.length === 0) return {}
 
-  const categories = stats.value.by_category
+  const categories = stats.value.by_category.map((category) => ({
+    ...category,
+    main_category: translateGenre(category.main_category, locale.value),
+    subcategories: category.subcategories.map((sub) => ({ ...sub, name: translateGenre(sub.name, locale.value) }))
+  }))
   const mainCategories = categories.map((c) => c.main_category)
 
   // Collect all unique subcategories

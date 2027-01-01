@@ -38,7 +38,7 @@ export interface Review {
 export interface CreateReviewRequest {
   book_id: string
   title?: string
-  content: string
+  content?: string
   rating: 1 | 2 | 3 | 4 | 5
   visibility_level: 'private' | 'friends' | 'public'
   is_spoiler?: boolean

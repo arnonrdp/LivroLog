@@ -156,11 +156,11 @@ class ReviewController extends Controller
      *         required=true,
      *
      *         @OA\JsonContent(
-     *             required={"book_id", "content", "rating"},
+     *             required={"book_id", "rating"},
      *
      *             @OA\Property(property="book_id", type="string", example="B-XYZ3-UVW4", description="ID of the book being reviewed"),
      *             @OA\Property(property="title", type="string", example="Amazing book!", maxLength=200, description="Optional title for the review"),
-     *             @OA\Property(property="content", type="string", example="This book was incredible...", maxLength=2000, description="Review content"),
+     *             @OA\Property(property="content", type="string", example="This book was incredible...", maxLength=2000, nullable=true, description="Review content; empty when there is only a rating"),
      *             @OA\Property(property="rating", type="integer", minimum=1, maximum=5, example=5, description="Rating from 1 to 5 stars"),
      *             @OA\Property(property="visibility_level", type="string", enum={"private", "friends", "public"}, example="public", description="Review visibility level"),
      *             @OA\Property(property="is_spoiler", type="boolean", example=false, description="Whether the review contains spoilers")
@@ -207,7 +207,7 @@ class ReviewController extends Controller
         $validated = $request->validate([
             'book_id' => 'required|string|exists:books,id',
             'title' => 'nullable|string|max:200',
-            'content' => 'required|string|max:2000',
+            'content' => 'nullable|string|max:2000', // A rating alone is an opinion too
             'rating' => 'required|integer|min:1|max:5',
             'visibility_level' => ['required', Rule::in(['private', 'friends', 'public'])],
             'is_spoiler' => 'boolean',
@@ -232,6 +232,7 @@ class ReviewController extends Controller
         }
 
         $validated['user_id'] = $user->id;
+        $validated['content'] ??= '';
         $validated['is_spoiler'] = $validated['is_spoiler'] ?? false;
 
         $review = Review::create($validated);
@@ -388,11 +389,15 @@ class ReviewController extends Controller
 
         $validated = $request->validate([
             'title' => 'nullable|string|max:200',
-            'content' => 'sometimes|required|string|max:2000',
+            'content' => 'sometimes|nullable|string|max:2000',
             'rating' => 'sometimes|required|integer|min:1|max:5',
             'visibility_level' => ['sometimes', 'required', Rule::in(['private', 'friends', 'public'])],
             'is_spoiler' => 'boolean',
         ]);
+
+        if (array_key_exists('content', $validated)) {
+            $validated['content'] ??= '';
+        }
 
         $review->update($validated);
 

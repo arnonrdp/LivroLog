@@ -60,7 +60,7 @@ class GoodReadsImportController extends Controller
                 $lines = is_string($value) ? count($this->parseList($value, '')) : 0;
 
                 if ($lines < 1 || $lines > self::MAX_LINES) {
-                    $fail('The list must have from 1 to '.self::MAX_LINES.' titles.');
+                    $fail(__('The list must have from 1 to :max titles.', ['max' => self::MAX_LINES]));
                 }
             }],
             'reading_status' => 'required_with:list|in:want_to_read,reading,read,abandoned,on_hold,re_reading',
@@ -215,7 +215,7 @@ class GoodReadsImportController extends Controller
         if (! empty($missingColumns)) {
             return [
                 'valid' => false,
-                'error' => 'Missing required columns: '.implode(', ', $missingColumns),
+                'error' => __('Missing required columns: :columns', ['columns' => implode(', ', $missingColumns)]),
             ];
         }
 
