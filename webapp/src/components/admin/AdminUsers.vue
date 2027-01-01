@@ -325,13 +325,13 @@ function openEditDialog(user: AdminUser) {
 
 function saveUser() {
   // Validate password if provided
-  if (editForm.value.password) {
+  if (editForm.value.password || editForm.value.password_confirmation) {
     if (editForm.value.password !== editForm.value.password_confirmation) {
       Notify.create({ message: t('admin.passwords-dont-match'), type: 'negative' })
       return
     }
-    const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/
-    if (!passwordRegex.test(editForm.value.password)) {
+    // The same rule as the API and as the text under the field
+    if (editForm.value.password.length < 6) {
       Notify.create({ message: t('admin.password-requirements'), type: 'negative' })
       return
     }
