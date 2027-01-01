@@ -51,9 +51,10 @@ class BookSearchRankingTest extends TestCase
 
         $titles = $this->titles('Vidas secas Graciliano Ramos');
 
-        $this->assertSame(['Vidas secas / Graciliano Ramos', 'Vidas secas - Edição Oficial / Graciliano Ramos', 'Vidas secas / Graciliano Ramos'], array_slice($titles, 0, 3));
+        // The three editions of the book are one row
+        $this->assertSame(['Vidas secas / Graciliano Ramos', 'Angústia / Graciliano Ramos'], array_slice($titles, 0, 2));
         $this->assertSame('9786555617924', $this->getJson('/books?search=Vidas+secas+Graciliano+Ramos')->json('data.0.isbn'));
-        $this->assertCount(6, $titles);
+        $this->assertCount(4, $titles);
         Http::assertSent(fn (Request $request) => $request['q'] === 'Vidas secas Graciliano Ramos' && $request['orderBy'] === 'relevance');
     }
 

@@ -25,6 +25,16 @@
         <div class="book-cover">
           <img v-if="book.thumbnail && !imageError" :alt="book.title" :src="highResThumbnail" @error="handleImageError" />
           <BookCoverPlaceholder v-else size="lg" :title="book.title" />
+          <q-btn
+            v-if="(book.editions_count || 0) > 1 || isInLibrary"
+            class="full-width q-mt-sm"
+            color="teal-9"
+            data-testid="see-covers"
+            flat
+            :label="(book.editions_count || 0) > 1 ? $t('editions.see-covers', { count: book.editions_count }) : $t('change-cover')"
+            no-caps
+            @click="showPicker = true"
+          />
         </div>
 
         <!-- Info -->
@@ -86,6 +96,17 @@
                   </q-item>
                 </q-list>
               </q-btn-dropdown>
+              <q-btn
+                v-else-if="!isThisEditionInLibrary"
+                color="primary"
+                data-testid="use-this-cover"
+                :label="$t('editions.use-this')"
+                :loading="isReplacing"
+                no-caps
+                rounded
+                unelevated
+                @click="useThisCover"
+              />
               <q-btn v-else color="positive" icon="check" :label="$t('book.in-library')" no-caps outline rounded />
             </template>
 
@@ -98,7 +119,7 @@
               class="amazon-btn bg-amazon-orange"
               :href="primaryAmazonStore.url"
               icon="shopping_cart"
-              :label="$t(book?.amazon_asin ? 'book.buy-amazon' : 'search-on-amazon')"
+              :label="$t(book.amazon_asin ? 'book.buy-amazon' : book.amazon_other_edition ? 'editions.buy-another' : 'search-on-amazon')"
               no-caps
               rounded
               target="_blank"
@@ -141,6 +162,10 @@
           <div v-if="book.language" class="detail-item">
             <span class="detail-label">{{ $t('book.language') }}</span>
             <span class="detail-value">{{ book.language.toUpperCase() }}</span>
+          </div>
+          <div v-if="book.format" class="detail-item">
+            <span class="detail-label">{{ $t('editions.format') }}</span>
+            <span class="detail-value">{{ $t(`editions.${book.format}`) }}</span>
           </div>
           <div v-if="book.publisher" class="detail-item">
             <span class="detail-label">{{ $t('book.publisher') }}</span>
@@ -189,6 +214,9 @@
               </div>
             </div>
             <div class="review-content">
+              <p v-if="review.edition && describeEdition(review.edition)" class="review-edition">
+                {{ $t('editions.read-edition', { edition: describeEdition(review.edition) }) }}
+              </p>
               <p v-if="review.title" class="review-title">{{ review.title }}</p>
               <p class="review-text">{{ review.content }}</p>
             </div>
@@ -209,18 +237,22 @@
         </div>
       </section>
     </div>
+
+    <EditionPicker v-model="showPicker" :book="book" @chosen="(chosen) => router.replace(`/books/${chosen.id}`)" />
   </q-page>
 </template>
 
 <script setup lang="ts">
 import { resolvePreferredRegion, trackAffiliateClick } from '@/config/amazon'
 import BookCoverPlaceholder from '@/components/common/BookCoverPlaceholder.vue'
+import EditionPicker from '@/components/common/EditionPicker.vue'
 import type { Book, ReadingStatus, Review } from '@/models'
 import { useAuthStore, useUserBookStore, useUserStore } from '@/stores'
 import api from '@/utils/axios'
+import { describeEdition } from '@/utils/edition'
 import DOMPurify from 'dompurify'
 import { useMeta } from 'quasar'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
@@ -249,6 +281,8 @@ const isLoadingReviews = ref(false)
 const error = ref(false)
 const descriptionExpanded = ref(false)
 const imageError = ref(false)
+const isReplacing = ref(false)
+const showPicker = ref(false)
 
 const sanitizedDescription = computed(() => {
   if (!book.value?.description) return ''
@@ -306,25 +340,8 @@ useMeta(() => ({
 
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 
-const isInLibrary = computed(() => {
-  if (!isAuthenticated.value || !book.value) return false
-  const userBooks = userStore.me?.books || []
-  return userBooks.some((ub) => {
-    // Check by internal ID
-    if (book.value?.id && book.value.id.startsWith('B-') && ub.id === book.value.id) {
-      return true
-    }
-    // Check by google_id
-    if (book.value?.google_id && ub.google_id === book.value.google_id) {
-      return true
-    }
-    // Legacy check: if book.id is actually a google_id
-    if (book.value?.id && !book.value.id.startsWith('B-') && ub.google_id === book.value.id) {
-      return true
-    }
-    return false
-  })
-})
+const isInLibrary = computed(() => isAuthenticated.value && !!userBookStore.shelfEdition(book.value))
+const isThisEditionInLibrary = computed(() => userBookStore.shelfEdition(book.value)?.id === book.value?.id)
 
 const readingStatuses: { value: ReadingStatus }[] = [
   { value: 'want_to_read' },
@@ -416,9 +433,10 @@ const primaryAmazonStore = computed(() => {
   return links.find((link) => link.region === region) ?? links[0]
 })
 
-onMounted(() => {
-  loadBook()
-})
+// Another edition of the work opens in this same page
+watch(() => props.bookId, loadBook, { immediate: true })
+
+userBookStore.loadShelf()
 
 function loadBook() {
   isLoading.value = true
@@ -481,6 +499,17 @@ function addToLibrary(readingStatus: ReadingStatus) {
   if (!book.value) return
 
   userBookStore.postUserBooks(book.value, false, readingStatus)
+}
+
+function useThisCover() {
+  const mine = userBookStore.shelfEdition(book.value)
+  if (!mine || !book.value) return
+
+  isReplacing.value = true
+  userBookStore
+    .replaceUserBook(mine.id, book.value.id)
+    .catch(() => undefined) // The store tells what went wrong
+    .finally(() => (isReplacing.value = false))
 }
 
 function promptLogin() {
@@ -807,7 +836,12 @@ function handleImageError() {
     font-weight: 600
     margin: 0 0 0.5rem
 
-  .review-text
+  .review-edition
+  color: #55556f
+  font-size: 0.8125rem
+  margin: 0 0 0.25rem
+
+.review-text
     color: #4a4a68
     line-height: 1.6
     margin: 0

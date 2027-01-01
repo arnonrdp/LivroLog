@@ -4,11 +4,14 @@ namespace App\Services;
 
 use App\Exceptions\GoogleBooksDailyLimitException;
 use App\Models\Book;
+use App\Models\Work;
 use App\Transformers\BookTransformer;
 use Illuminate\Support\Arr;
 
 class HybridBookSearchService
 {
+    private const INTERNAL = ['language', 'subtitle', 'categories'];
+
     private MultiSourceBookSearchService $multiSourceService;
 
     private AmazonLinkEnrichmentService $amazonEnrichmentService;
@@ -40,7 +43,7 @@ class HybridBookSearchService
 
         // Step 1: Search local database
         $localResults = $this->searchLocalDatabase($query, $maxResults);
-        $localBooks = $transformer->transform($localResults, [...$includes, 'language']);
+        $localBooks = $transformer->transform($localResults, [...$includes, ...self::INTERNAL]);
 
         // Step 2: Search external APIs
         $externalResults = $this->multiSourceService->search($query, $options);
@@ -51,13 +54,13 @@ class HybridBookSearchService
         $combinedBooks = BookMatcher::rank($this->mergeAndDeduplicateResults($localBooks, $externalBooks), $query);
 
         if ($edition = $this->brazilianEdition($combinedBooks[0] ?? null, $query)) {
-            $edition = $transformer->transform([$edition], [...$includes, 'language']);
+            $edition = $transformer->transform([$edition], [...$includes, ...self::INTERNAL]);
             $combinedBooks = BookMatcher::rank($this->mergeAndDeduplicateResults($localBooks, [...$edition, ...$externalBooks]), $query);
         }
 
         // Step 4: Limit to requested maxResults (with minimum to show Amazon results)
         $effectiveLimit = max($maxResults, 30); // Ensure we show at least 30 results to display Amazon books
-        $finalBooks = array_slice($combinedBooks, 0, $effectiveLimit);
+        $finalBooks = array_slice($this->groupByWork($combinedBooks, $query, $includes), 0, $effectiveLimit);
 
         if (! in_array('details', $includes)) {
             $finalBooks = array_map(fn (array $book) => Arr::except($book, 'language'), $finalBooks);
@@ -67,6 +70,59 @@ class HybridBookSearchService
         $finalBooks = $this->amazonEnrichmentService->enrichBooksWithAmazonLinks($finalBooks, $options);
 
         return $this->buildHybridResponse($finalBooks, $localResults, $externalResults, $query, $options);
+    }
+
+    /**
+     * One row for each work, in the place of its best edition and with the cover that stands for it. The ones
+     * that only the APIs know go along in other_editions, since there is no id to ask for them later.
+     */
+    private function groupByWork(array $books, string $query, array $includes): array
+    {
+        $works = array_filter(array_column($books, 'work_id'));
+        $editions = Book::whereIn('work_id', $works)->withReadersCount()->get();
+        $known = $editions->all();
+        $groups = [];
+
+        foreach ($books as $i => $book) {
+            if (empty($book['work_id'])) {
+                $book['work_id'] = BookMatcher::workOf($book, $known) ?? "new-$i";
+                $known[] = $book;
+            }
+
+            $groups[$book['work_id']][] = $book;
+        }
+
+        $editions = $editions->groupBy('work_id')->map(Work::sortEditions(...));
+        $exact = BookMatcher::isbn13($query) !== null; // An ISBN asks for one edition, not for the book
+
+        return array_values(array_map(function (array $found) use ($editions, $exact, $includes) {
+            $best = $found[0];
+            $ours = $editions->get($best['work_id'], collect());
+            $shown = $best;
+
+            // Nobody here has ours, which is from Portugal or a translation: who asks in Brazil has the Brazilian one
+            $brazilian = $ours->isNotEmpty() && ! $ours[0]->readers_count && ! BookMatcher::isBrazilian($ours[0])
+                ? collect($found)->first(fn (array $book) => empty($book['id']) && ! empty($book['thumbnail']) && BookMatcher::isBrazilian($book))
+                : null;
+
+            if ($brazilian && ! $exact) {
+                $shown = $brazilian;
+            } elseif (! $exact && $ours->isNotEmpty()) {
+                $shown = collect($found)->firstWhere('id', $ours[0]->id)
+                    ?? [...(new BookTransformer)->transform($ours[0]->toArray(), [...$includes, ...self::INTERNAL]), 'source' => 'local'];
+            }
+
+            $others = array_values(array_filter($found, fn (array $book) => $book !== $shown && empty($book['id']) && ! empty($book['thumbnail']) && ! empty($book['isbn'])));
+
+            return [
+                ...$shown,
+                'work_id' => is_int($shown['work_id']) ? $shown['work_id'] : null,
+                'editions_count' => $ours->whereNotNull('thumbnail')->count() + count($others) + (empty($shown['id']) ? 1 : 0),
+                'other_editions' => $others,
+                // Who looked for "The Housemaid" and got "A empregada" should know why
+                'found_title' => BookMatcher::mainTitle($best['title'] ?? '') === BookMatcher::mainTitle($shown['title'] ?? '') ? null : $best['title'],
+            ];
+        }, $groups));
     }
 
     /**

@@ -68,6 +68,8 @@ Route::post('/books', [BookController::class, 'store']);
 // server-rendered Open Graph HTML instead of JSON (see SocialMediaCrawlerMiddleware)
 Route::get('/books/{book}', [BookController::class, 'show'])->middleware('social.crawler');
 Route::get('/books/{book}/og-image', [BookController::class, 'ogImage']);
+Route::get('/books/isbn/{isbn}', [BookController::class, 'getByIsbn'])->middleware('throttle:60,1');
+Route::get('/books/{book}/editions', [BookController::class, 'getEditions']);
 Route::get('/books/{book}/stats', [BookController::class, 'stats']);
 Route::get('/books/{book}/reviews', [ReviewController::class, 'bookReviews']);
 
@@ -125,7 +127,6 @@ Route::middleware(['auth:sanctum', TrackLastVisit::class])->group(function () {
 
     // Books
     Route::post('/books/{book}/enrich', [BookController::class, 'enrichBook']);
-    Route::get('/books/{book}/editions', [BookController::class, 'getEditions']);
     // @deprecated Use GET /books/{id}?with=details instead (amazon_links included automatically)
     Route::get('/books/{book}/amazon-links', [BookController::class, 'getAmazonLinks']);
     Route::apiResource('books', BookController::class)->except(['index', 'show', 'store']);

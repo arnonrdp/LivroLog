@@ -18,6 +18,7 @@ class UserBookSimplifiedResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'work_id' => $this->work_id,
             'isbn' => $this->isbn,
             'title' => $this->title,
             'authors' => $this->authors,
@@ -33,6 +34,7 @@ class UserBookSimplifiedResource extends JsonResource
                 'reading_status' => $this->pivot->reading_status ?? null,
                 'is_private' => $this->pivot->is_private ?? 0,
                 'position' => $this->pivot->position ?? null,
+                'own_format' => $this->pivot->own_format ?? null,
             ],
         ];
     }

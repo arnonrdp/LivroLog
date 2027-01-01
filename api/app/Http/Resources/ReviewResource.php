@@ -60,6 +60,7 @@ class ReviewResource extends JsonResource
             'helpful_count' => $this->helpful_count,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
+            'edition' => $this->whenLoaded('edition'),
             'user' => $this->whenLoaded('user', [
                 'id' => $this->user?->id,
                 'display_name' => $this->user?->display_name,

@@ -125,7 +125,9 @@ class Review extends Model
      */
     public function scopeForBook($query, $bookId)
     {
-        return $query->where('book_id', $bookId);
+        // Of any edition: the opinion is about the work
+        return $query->where(fn ($query) => $query->where('book_id', $bookId)
+            ->orWhereIn('book_id', Book::select('id')->where('work_id', fn ($work) => $work->select('work_id')->from('books')->where('id', $bookId))));
     }
 
     /**

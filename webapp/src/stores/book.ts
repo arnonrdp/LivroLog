@@ -85,6 +85,31 @@ export const useBookStore = defineStore('book', {
         .finally(() => (this._isLoading = false))
     },
 
+    /** A book that only the book APIs know gets an id, so that it can go on a shelf or have a page */
+    async postExternalBook(book: Book): Promise<Book> {
+      if (book.id?.startsWith('B-')) return book
+
+      return this.postBook({
+        title: book.title,
+        authors: book.authors,
+        isbn: book.isbn || book.ISBN,
+        thumbnail: book.thumbnail,
+        description: book.description,
+        publisher: book.publisher,
+        language: book.language,
+        page_count: book.page_count,
+        google_id: book.google_id,
+        amazon_asin: book.amazon_asin,
+        amazon_rating: book.amazon_rating,
+        amazon_rating_count: book.amazon_rating_count
+      }).then((response) => response.book)
+    },
+
+    /** Rejects without a message: 422 is not an ISBN, 404 is one that nobody knows */
+    async getBookByIsbn(isbn: string): Promise<Book> {
+      return api.get(`/books/isbn/${encodeURIComponent(isbn)}`).then((response) => response.data)
+    },
+
     async putBook(bookId: Book['id'], payload: object) {
       this._isLoading = true
       return api

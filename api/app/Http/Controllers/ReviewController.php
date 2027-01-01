@@ -7,6 +7,8 @@ use App\Models\Book;
 use App\Models\Review;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
@@ -211,9 +213,9 @@ class ReviewController extends Controller
             'is_spoiler' => 'boolean',
         ]);
 
-        // Check if user already has a review for this book
+        // One opinion for each work, whatever the edition
         $existingReview = Review::where('user_id', $user->id)
-            ->where('book_id', $validated['book_id'])
+            ->forBook($validated['book_id'])
             ->first();
 
         if ($existingReview) {
@@ -562,11 +564,9 @@ class ReviewController extends Controller
      */
     public function bookReviews(Book $book): JsonResponse
     {
-        $reviews = Review::with([self::USER_RELATION_FIELDS])
-            ->where('book_id', $book->id)
-            ->where('visibility_level', 'public')
-            ->orderBy('created_at', 'desc')
-            ->paginate(15);
+        $all = $book->workReviews(onlyPublic: true);
+        $page = Paginator::resolveCurrentPage();
+        $reviews = new LengthAwarePaginator($all->forPage($page, 15)->values(), $all->count(), 15, $page);
 
         return response()->json([
             'data' => ReviewResource::collection($reviews->items()),

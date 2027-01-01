@@ -410,7 +410,7 @@ class GoodReadsImportTest extends TestCase
     public function test_brazilian_edition_wins_over_the_one_from_portugal(): void
     {
         $portuguese = $this->volume('Torto Arado (Prémio LeYa 2018)', 'Itamar Vieira Junior', '9789896605858');
-        $brazilian = $this->volume('Torto Arado', 'Itamar Vieira Junior', '9786580309313');
+        $brazilian = [...$this->volume('Torto Arado', 'Itamar Vieira Junior', '9786580309313'), 'imageLinks' => ['thumbnail' => 'https://example.com/torto-arado.jpg']];
         $row = $this->row(['Title' => 'Torto Arado', 'Author' => 'Itamar Vieira Junior', 'ISBN' => '', 'ISBN13' => '']);
 
         // As in the real answers: Google only gives the Brazilian one by ISBN, and Open Library knows which
@@ -427,7 +427,7 @@ class GoodReadsImportTest extends TestCase
 
         // The same when only the Portuguese one is in our catalogue; on the reader's own shelf, it stays
         Book::where('isbn', '9786580309313')->delete();
-        $ours = Book::factory()->create(['title' => 'Torto Arado', 'authors' => 'Itamar Vieira Junior', 'isbn' => '9789896605858', 'language' => 'pt-BR']);
+        $ours = Book::factory()->create(['title' => 'Torto Arado', 'authors' => 'Itamar Vieira Junior', 'isbn' => '9789896605858', 'language' => 'pt-BR', 'format' => 'paperback']);
         $this->import($row);
         $this->assertSame('9786580309313', $this->user->books()->sole()->isbn);
 
@@ -435,9 +435,11 @@ class GoodReadsImportTest extends TestCase
         $this->import($row);
         $this->assertSame('9789896605858', $this->user->books()->sole()->isbn);
 
-        // Search: the Brazilian one first, then the other
-        $found = $this->getJson('/books?search='.urlencode('Torto arado Itamar Vieira Junior'))->json('data');
-        $this->assertSame(['9786580309313', '9789896605858'], array_column($found, 'isbn'));
+        // Search: one row, with the one readers have; without readers, with the Brazilian one
+        $found = fn () => array_column($this->getJson('/books?search='.urlencode('Torto arado Itamar Vieira Junior'))->json('data'), 'isbn');
+        $this->assertSame(['9789896605858'], $found());
+        $this->user->books()->detach();
+        $this->assertSame(['9786580309313'], $found());
     }
 
     public function test_portuguese_edition_stays_when_it_is_the_readers_or_the_only_one(): void

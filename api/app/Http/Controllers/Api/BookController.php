@@ -6,9 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Traits\GeneratesOgImages;
 use App\Models\Book;
 use App\Models\User;
+use App\Models\UserBook;
 use App\Services\AmazonLinkEnrichmentService;
+use App\Services\BookMatcher;
 use App\Services\HybridBookSearchService;
-use App\Services\Providers\AmazonBooksProvider;
 use App\Services\UnifiedBookEnrichmentService;
 use App\Transformers\BookTransformer;
 use Carbon\Carbon;
@@ -16,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class BookController extends Controller
 {
@@ -278,7 +280,7 @@ class BookController extends Controller
                 }
             }],
             'page_count' => 'nullable|integer|min:1',
-            'format' => 'nullable|string|in:hardcover,paperback,ebook,audiobook',
+            'format' => ['nullable', Rule::in(Book::FORMATS)],
             'categories' => 'nullable|array',
             'edition' => 'nullable|string|max:50',
             'amazon_asin' => self::VALIDATION_NULLABLE_STRING.'|max:20',
@@ -347,7 +349,7 @@ class BookController extends Controller
     private function findExistingBook(?string $isbn, ?string $googleId, ?string $amazonAsin = null): ?Book
     {
         if ($isbn) {
-            $book = Book::where('isbn', $isbn)->first();
+            $book = Book::whereIn('isbn', BookMatcher::isbnForms($isbn) ?: [$isbn])->first();
             if ($book) {
                 return $book;
             }
@@ -453,12 +455,6 @@ class BookController extends Controller
         // Build dynamic relationships based on includes
         $with = [];
 
-        if (in_array('reviews', $includes)) {
-            $with['reviews'] = function ($query) use ($request) {
-                $query->visibleTo($request->user('sanctum'))->with('user')->latest()->limit(20);
-            };
-        }
-
         // Load related books for details
         if (in_array('details', $includes)) {
             $with['relatedBooks'] = function ($query) {
@@ -474,10 +470,11 @@ class BookController extends Controller
         }
 
         $transformedBook = $transformer->transform($book, $includes);
+        $transformedBook['editions_count'] = $book->editions()->whereNotNull('thumbnail')->count();
 
         // Include reviews in the response if requested
         if (in_array('reviews', $includes)) {
-            $transformedBook['reviews'] = $this->transformReviews($book->reviews ?? collect());
+            $transformedBook['reviews'] = $this->transformReviews($book->workReviews($request->user('sanctum'))->take(20));
         }
 
         // Include pivot data if requested
@@ -772,6 +769,10 @@ class BookController extends Controller
                 'helpful_count' => $review->helpful_count ?? 0,
                 'created_at' => $review->created_at?->toISOString(),
                 'updated_at' => $review->updated_at?->toISOString(),
+                'title' => $review->title,
+                'visibility_level' => $review->visibility_level,
+                'is_spoiler' => $review->is_spoiler,
+                'edition' => $review->edition,
                 'user' => [
                     'id' => $review->user->id,
                     'display_name' => $review->user->display_name,
@@ -831,14 +832,14 @@ class BookController extends Controller
             }
 
             $userBook = $targetUser->books()
-                ->withPivot('added_at', 'read_at', 'is_private', 'reading_status')
+                ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'own_format')
                 ->where('books.id', $book->id)
                 ->first();
 
         } elseif ($currentUser) {
             // Getting pivot for authenticated user
             $userBook = $currentUser->books()
-                ->withPivot('added_at', 'read_at', 'is_private', 'reading_status')
+                ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'own_format')
                 ->where('books.id', $book->id)
                 ->first();
         } else {
@@ -862,6 +863,7 @@ class BookController extends Controller
             'read_at' => $pivot->read_at ? (is_string($pivot->read_at) ? $pivot->read_at : $pivot->read_at->format('Y-m-d')) : null,
             'is_private' => $pivot->is_private,
             'reading_status' => $pivot->reading_status,
+            'own_format' => $pivot->own_format,
         ];
     }
 
@@ -957,15 +959,12 @@ class BookController extends Controller
      */
     public function stats(Book $book): JsonResponse
     {
-        // Count users who have this book in their library (non-private)
-        $totalReaders = $book->users()
-            ->wherePivot('is_private', false)
-            ->count();
+        // Of all the editions of the work; who has two of them is one reader
+        $totalReaders = UserBook::whereIn('book_id', $book->editions()->pluck('id'))
+            ->where('is_private', false)
+            ->distinct()->count('user_id');
 
-        // Get public reviews for this book
-        $publicReviews = $book->reviews()
-            ->where('visibility_level', 'public')
-            ->get();
+        $publicReviews = $book->workReviews(onlyPublic: true);
 
         // Calculate average rating
         $averageRating = $publicReviews->avg('rating');
@@ -1055,29 +1054,19 @@ class BookController extends Controller
      *     path="/books/{book}/editions",
      *     operationId="getBookEditions",
      *     tags={"Books"},
-     *     summary="Get different editions of a book",
-     *     description="Returns different editions/formats of the same book (Kindle, Hardcover, Paperback, etc.) using Amazon PA-API GetVariations or local database fallback",
-     *     security={{"bearerAuth": {}}},
+     *     summary="Get the editions of the same work",
+     *     description="Every edition in the catalogue that has a cover, in Portuguese first. The first one is the one shown for the work.",
      *
-     *     @OA\Parameter(
-     *         name="book",
-     *         in="path",
-     *         description="Book ID",
-     *         required=true,
-     *
-     *         @OA\Schema(type="string", example="B-1ABC-2DEF")
-     *     ),
+     *     @OA\Parameter(name="book", in="path", description="Book ID", required=true, @OA\Schema(type="string", example="B-1ABC-2DEF")),
      *
      *     @OA\Response(
      *         response=200,
-     *         description="Book editions found (empty list when the book has a single edition)",
+     *         description="The editions, the given one included even without a cover",
      *
      *         @OA\JsonContent(
      *
-     *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="source", type="string", example="amazon_variations", description="Source of editions: amazon_variations or local_database"),
-     *             @OA\Property(property="total_found", type="integer", example=5),
      *             @OA\Property(property="current_book_id", type="string", example="B-1ABC-2DEF"),
+     *             @OA\Property(property="default_book_id", type="string", example="B-1ABC-2DEF"),
      *             @OA\Property(property="editions", type="array", @OA\Items(ref="#/components/schemas/Book"))
      *         )
      *     ),
@@ -1087,102 +1076,49 @@ class BookController extends Controller
      */
     public function getEditions(Book $book): JsonResponse
     {
-        $editions = [];
-        $source = 'none';
-
-        // Try Amazon PA-API GetVariations first (if book has ASIN)
-        if ($book->amazon_asin) {
-            $amazonProvider = app(AmazonBooksProvider::class);
-
-            if ($amazonProvider->isEnabled()) {
-                $result = $amazonProvider->getVariations($book->amazon_asin);
-
-                if ($result['success'] && ! empty($result['books'])) {
-                    $editions = $result['books'];
-                    $source = 'amazon_variations';
-
-                    Log::info('Amazon GetVariations success', [
-                        'book_id' => $book->id,
-                        'asin' => $book->amazon_asin,
-                        'variations_found' => count($editions),
-                    ]);
-                } else {
-                    Log::info('Amazon GetVariations found no results', [
-                        'book_id' => $book->id,
-                        'asin' => $book->amazon_asin,
-                        'message' => $result['message'] ?? 'Unknown error',
-                    ]);
-                }
-            }
-        }
-
-        // Fallback to local database search by title + author
-        if (empty($editions) && $book->title && $book->authors) {
-            $query = Book::query()
-                ->where('id', '!=', $book->id) // Exclude current book
-                ->where('title', 'LIKE', '%'.$book->title.'%')
-                ->where('authors', 'LIKE', '%'.$book->authors.'%')
-                ->limit(10);
-
-            $localEditions = $query->get();
-
-            if ($localEditions->isNotEmpty()) {
-                $transformer = new BookTransformer;
-                $editions = $transformer->transform($localEditions->toArray(), ['details']);
-                $source = 'local_database';
-
-                Log::info('Local database editions found', [
-                    'book_id' => $book->id,
-                    'title' => $book->title,
-                    'editions_found' => count($editions),
-                ]);
-            }
-        }
-
-        // Ensure editions is always an array
-        if (! is_array($editions)) {
-            $editions = [];
-        }
-
-        // Filter out the current book from editions (in case Amazon or local DB returned it)
-        $editions = array_filter($editions, function ($edition) use ($book) {
-            // Remove if same internal ID (with null/empty check)
-            if (! empty($edition['id']) && ! empty($book->id) && $edition['id'] === $book->id) {
-                return false;
-            }
-
-            // Remove if same ASIN (with null/empty check)
-            if (! empty($edition['amazon_asin']) && ! empty($book->amazon_asin)
-                && $edition['amazon_asin'] === $book->amazon_asin) {
-                return false;
-            }
-
-            // Remove if same Google ID (with null/empty check)
-            if (! empty($edition['google_id']) && ! empty($book->google_id)
-                && $edition['google_id'] === $book->google_id) {
-                return false;
-            }
-
-            return true;
-        });
-
-        // Re-index array after filtering
-        $editions = array_values($editions);
-
-        // Always include the current book at the beginning
-        $transformer = new BookTransformer;
-        $currentBookData = $transformer->transform($book, ['details']);
-
-        // Add current book at the start
-        array_unshift($editions, $currentBookData);
+        $editions = $book->editions();
 
         return response()->json([
-            'success' => true,
-            'source' => $source,
-            'total_found' => count($editions),
             'current_book_id' => $book->id,
-            'editions' => $editions,
+            'default_book_id' => $editions->first()->id,
+            'editions' => (new BookTransformer)->transform($editions->filter(fn (Book $edition) => $edition->thumbnail || $edition->is($book))->values()->all(), ['details']),
         ]);
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/books/isbn/{isbn}",
+     *     operationId="getBookByIsbn",
+     *     tags={"Books"},
+     *     summary="Find the edition with an ISBN",
+     *     description="From the catalogue or, if it is not there, from the book APIs. In the second case it has no id yet.",
+     *
+     *     @OA\Parameter(name="isbn", in="path", description="ISBN-10 or ISBN-13, hyphens allowed", required=true, @OA\Schema(type="string", example="978-85-325-3078-3")),
+     *
+     *     @OA\Response(response=200, description="The edition", @OA\JsonContent(ref="#/components/schemas/Book")),
+     *     @OA\Response(response=404, description="Nobody knows this ISBN"),
+     *     @OA\Response(response=422, description="Not an ISBN")
+     * )
+     */
+    public function getByIsbn(Request $request, string $isbn, HybridBookSearchService $search): JsonResponse
+    {
+        $isbn13 = BookMatcher::isbn13($isbn);
+
+        if (! $isbn13) {
+            return response()->json(['message' => 'Not an ISBN'], 422);
+        }
+
+        if ($book = Book::whereIn('isbn', BookMatcher::isbnForms($isbn13))->first()) {
+            return response()->json([
+                ...(new BookTransformer)->transform($book, ['details']),
+                'editions_count' => $book->editions()->whereNotNull('thumbnail')->count(),
+            ]);
+        }
+
+        $found = collect($search->search($isbn13, ['includes' => ['details'], 'locale' => $this->getLocaleFromRequest($request)])['data'])
+            ->first(fn (array $book) => BookMatcher::sameIsbn($book, ['isbn' => $isbn13]));
+
+        return $found ? response()->json(['id' => null, ...$found]) : response()->json(['message' => 'Book not found'], 404);
     }
 
     /**

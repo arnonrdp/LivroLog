@@ -372,6 +372,30 @@ class BookMatcher
         return self::extraWords($fullA, $b['title'] ?? '', $b['subtitle'] ?? '');
     }
 
+    /**
+     * The work_id of the books that are surely editions of the same work as this one, if it is a single one
+     *
+     * @param  iterable<mixed>  $others
+     */
+    public static function workOf(mixed $book, iterable $others): int|string|null
+    {
+        $works = $subtitles = [];
+
+        foreach ($others as $other) {
+            $subtitle = self::sameWork($book, $other);
+
+            if ($subtitle !== null) {
+                $works[$other['work_id']] = true;
+                $subtitles[$subtitle] = true;
+            }
+        }
+
+        unset($subtitles['']);
+
+        // "Duna" could be "Duna: Messias" or "Duna: Herdeiras"
+        return count($works) === 1 && count($subtitles) < 2 ? array_key_first($works) : null;
+    }
+
     public static function mainTitle(string $title): string
     {
         return self::splitTitle($title)[0];

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AmazonEnrichmentService;
 use App\Services\AmazonLinkEnrichmentService;
 use App\Services\BookCompleter;
+use App\Services\BookMatcher;
 use App\Services\HybridBookSearchService;
 use App\Services\UnifiedBookEnrichmentService;
 use Carbon\Carbon;
@@ -17,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 class UserBookController extends Controller
 {
@@ -50,7 +52,7 @@ class UserBookController extends Controller
         }
 
         $books = $user->books()
-            ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'position')
+            ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'position', 'own_format')
             ->get();
 
         // Load tags for each book
@@ -115,11 +117,8 @@ class UserBookController extends Controller
 
         // Get book with pivot data from user's library
         $userBook = $user->books()
-            ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'position')
+            ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'position', 'own_format')
             ->where('books.id', $book->id)
-            ->with(['reviews' => function ($query) use ($user) {
-                $query->visibleTo($user)->with('user:id,display_name,username,avatar');
-            }])
             ->first();
 
         if (! $userBook) {
@@ -127,7 +126,7 @@ class UserBookController extends Controller
         }
 
         // Convert to array and enrich with Amazon links
-        $bookData = $userBook->toArray();
+        $bookData = $userBook->setRelation('reviews', $userBook->workReviews($user))->toArray();
         $enrichedBooks = $amazonService->enrichBooksWithAmazonLinks(
             [$bookData],
             ['locale' => $request->header('Accept-Language', 'en-US')]
@@ -320,6 +319,7 @@ class UserBookController extends Controller
             'read_at' => 'nullable|date',
             'is_private' => 'nullable|boolean',
             'reading_status' => 'nullable|string|in:want_to_read,reading,read,abandoned,on_hold,re_reading',
+            'own_format' => ['nullable', Rule::in(Book::FORMATS)],
         ]);
 
         $user = $request->user();
@@ -358,6 +358,10 @@ class UserBookController extends Controller
                     $responseData['read_at'] = $updateData['read_at'];
                 }
             }
+        }
+
+        if ($request->has('own_format')) {
+            $updateData['own_format'] = $responseData['own_format'] = $request->input('own_format');
         }
 
         // Update the pivot table with provided data
@@ -461,42 +465,35 @@ class UserBookController extends Controller
      *     path="/user/books/{book}/replace",
      *     operationId="replaceUserBook",
      *     tags={"User Library"},
-     *     summary="Replace book in user's library",
-     *     description="Replaces a book in the authenticated user's library with another book, preserving reading data and migrating reviews",
+     *     summary="Change the edition of a book in the user's library",
+     *     description="The reading data, the place on the shelf, the privacy, the tags and the review go along. Calling it the other way round undoes it.",
      *     security={{"bearerAuth": {}}},
      *
-     *     @OA\Parameter(
-     *         name="book",
-     *         in="path",
-     *         description="Current Book ID to be replaced",
-     *         required=true,
-     *
-     *         @OA\Schema(type="string", example="B-1ABC-2DEF")
-     *     ),
+     *     @OA\Parameter(name="book", in="path", description="ID of the edition on the shelf", required=true, @OA\Schema(type="string", example="B-1ABC-2DEF")),
      *
      *     @OA\RequestBody(
      *         required=true,
-     *         description="New book to replace with",
      *
      *         @OA\JsonContent(
+     *             required={"new_book_id"},
      *
-     *             @OA\Property(property="new_book_id", type="string", example="B-3XYZ-4WVU", description="ID of the book to replace with")
+     *             @OA\Property(property="new_book_id", type="string", example="B-3XYZ-4WVU", description="ID of the edition to put in its place"),
+     *             @OA\Property(property="own_format", type="string", nullable=true, description="To undo: the format the reader had set for it")
      *         )
      *     ),
      *
      *     @OA\Response(
      *         response=200,
-     *         description="Book replaced successfully",
+     *         description="Edition changed",
      *
      *         @OA\JsonContent(
      *
      *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Livro substituído com sucesso"),
      *             @OA\Property(property="book", ref="#/components/schemas/Book")
      *         )
      *     ),
      *
-     *     @OA\Response(response=404, description="Book not found in user's library or new book doesn't exist"),
+     *     @OA\Response(response=404, description="Book not found in user's library"),
      *     @OA\Response(response=409, description="New book already in user's library"),
      *     @OA\Response(response=401, description="Unauthenticated")
      * )
@@ -504,177 +501,43 @@ class UserBookController extends Controller
     public function replaceBook(Request $request, Book $book, AmazonLinkEnrichmentService $amazonService): JsonResponse
     {
         $request->validate([
-            'new_book_id' => 'nullable|string|exists:books,id',
-            'amazon_asin' => self::VALIDATION_NULLABLE_STRING.'|max:20',
-            'title' => self::VALIDATION_NULLABLE_STRING.'|max:255',
-            'authors' => self::VALIDATION_NULLABLE_STRING,
-            'thumbnail' => 'nullable|url|max:512',
-            'description' => self::VALIDATION_NULLABLE_STRING,
-            'publisher' => self::VALIDATION_NULLABLE_STRING.'|max:255',
+            'new_book_id' => 'required|string|exists:books,id',
+            'own_format' => ['nullable', Rule::in(Book::FORMATS)],
         ]);
 
         $user = $request->user();
-
-        // Try to find or create the new book
         $newBookId = $request->input('new_book_id');
+        $onShelf = fn (string $bookId) => DB::table('users_books')->where('user_id', $user->id)->where('book_id', $bookId);
 
-        // If no new_book_id, try to find/create by ASIN or create from Amazon data
-        if (! $newBookId) {
-            $amazonAsin = $request->input('amazon_asin');
-            $title = $request->input('title');
-
-            if (! $amazonAsin && ! $title) {
-                return response()->json([
-                    'message' => 'Either new_book_id or amazon_asin/title is required',
-                ], 422);
-            }
-
-            // Try to find existing book by ASIN
-            if ($amazonAsin) {
-                $existingBook = Book::where('amazon_asin', $amazonAsin)->first();
-                if ($existingBook) {
-                    $newBookId = $existingBook->id;
-                }
-            }
-
-            // If still no book found, create from Amazon data
-            if (! $newBookId && $title) {
-                $newBook = Book::create([
-                    'amazon_asin' => $amazonAsin,
-                    'title' => $title,
-                    'authors' => $request->input('authors'),
-                    'thumbnail' => $request->input('thumbnail'),
-                    'description' => $request->input('description'),
-                    'publisher' => $request->input('publisher'),
-                    'info_quality' => 'basic',
-                    'asin_status' => $amazonAsin ? 'completed' : 'pending',
-                ]);
-                $newBookId = $newBook->id;
-
-                Log::info('New book created during replacement', [
-                    'book_id' => $newBookId,
-                    'amazon_asin' => $amazonAsin,
-                    'title' => $title,
-                ]);
-            }
+        if ($onShelf($book->id)->doesntExist()) {
+            return response()->json(['message' => 'Livro não encontrado na sua estante'], 404);
         }
 
-        DB::beginTransaction();
-        try {
-            // 1. Validate: original book is in library
-            $userBook = DB::table('users_books')
-                ->where('user_id', $user->id)
-                ->where('book_id', $book->id)
-                ->first();
-
-            if (! $userBook) {
-                DB::rollBack();
-
-                return response()->json([
-                    'message' => 'Livro não encontrado na sua estante',
-                ], 404);
-            }
-
-            // 2. Validate: new book is NOT in library
-            $existingNewBook = DB::table('users_books')
-                ->where('user_id', $user->id)
-                ->where('book_id', $newBookId)
-                ->exists();
-
-            if ($existingNewBook) {
-                DB::rollBack();
-
-                return response()->json([
-                    'message' => 'Este livro já está na sua estante',
-                ], 409);
-            }
-
-            // 3. Update users_books (swap book_id)
-            DB::table('users_books')
-                ->where('user_id', $user->id)
-                ->where('book_id', $book->id)
-                ->update([
-                    'book_id' => $newBookId,
-                    'updated_at' => now(),
-                ]);
-
-            // 4. Migrate review (if exists)
-            $review = Review::where('user_id', $user->id)
-                ->where('book_id', $book->id)
-                ->first();
-
-            if ($review) {
-                // Check if review already exists for destination book
-                $existingReview = Review::where('user_id', $user->id)
-                    ->where('book_id', $newBookId)
-                    ->exists();
-
-                if ($existingReview) {
-                    // Conflict: user already has review on destination
-                    // Delete old review
-                    $review->delete();
-                    Log::info('Review deleted during book replacement', [
-                        'user_id' => $user->id,
-                        'old_book' => $book->id,
-                        'new_book' => $newBookId,
-                    ]);
-                } else {
-                    // Migrate review
-                    $review->update(['book_id' => $newBookId]);
-                    Log::info('Review migrated during book replacement', [
-                        'user_id' => $user->id,
-                        'review_id' => $review->id,
-                        'from' => $book->id,
-                        'to' => $newBookId,
-                    ]);
-                }
-            }
-
-            DB::commit();
-
-            // 5. Reload book with pivot and reviews
-            $newBook = Book::with(['reviews' => function ($query) use ($user) {
-                $query->visibleTo($user)->with('user:id,display_name,username,avatar');
-            }])
-                ->where('id', $newBookId)
-                ->first();
-
-            // Add pivot data
-            $userBookData = $user->books()
-                ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'position')
-                ->where('books.id', $newBookId)
-                ->first();
-
-            if ($userBookData) {
-                $newBook->pivot = $userBookData->pivot;
-            }
-
-            // Enrich with Amazon links
-            $bookData = $newBook->toArray();
-            $enrichedBooks = $amazonService->enrichBooksWithAmazonLinks(
-                [$bookData],
-                ['locale' => $request->header('Accept-Language', 'en-US')]
-            );
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Livro substituído com sucesso',
-                'book' => $enrichedBooks[0],
-            ]);
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error('Error replacing book', [
-                'user_id' => $user->id,
-                'old_book' => $book->id,
-                'new_book' => $newBookId,
-                'error' => $e->getMessage(),
-            ]);
-
-            return response()->json([
-                'message' => 'Erro ao substituir livro',
-            ], 500);
+        if ($onShelf($newBookId)->exists()) {
+            return response()->json(['message' => 'Este livro já está na sua estante'], 409);
         }
+
+        DB::transaction(function () use ($request, $user, $book, $newBookId, $onShelf) {
+            // The format the reader corrected was of the other edition
+            $onShelf($book->id)->update(['book_id' => $newBookId, 'own_format' => $request->input('own_format'), 'updated_at' => now()]);
+
+            $tags = DB::table('user_book_tags')->where('user_id', $user->id);
+            $alreadyThere = (clone $tags)->where('book_id', $newBookId)->pluck('tag_id');
+            (clone $tags)->where('book_id', $book->id)->whereNotIn('tag_id', $alreadyThere)->update(['book_id' => $newBookId]);
+
+            // A review of the new edition may be there from before; then both stay, and the newest one counts
+            if (Review::where('user_id', $user->id)->where('book_id', $newBookId)->doesntExist()) {
+                Review::where('user_id', $user->id)->where('book_id', $book->id)->update(['book_id' => $newBookId]);
+            }
+        });
+
+        $newBook = $user->books()->where('books.id', $newBookId)->first();
+        $newBook->setRelation('reviews', $newBook->workReviews($user));
+
+        return response()->json([
+            'success' => true,
+            'book' => $amazonService->enrichBooksWithAmazonLinks([$newBook->toArray()], ['locale' => $request->header('Accept-Language', 'en-US')])[0],
+        ]);
     }
 
     /**
@@ -689,7 +552,7 @@ class UserBookController extends Controller
 
         // Try ISBN
         if ($isbn) {
-            $book = Book::where('isbn', $isbn)->first();
+            $book = Book::whereIn('isbn', BookMatcher::isbnForms($isbn) ?: [$isbn])->first();
             if ($book) {
                 return $book;
             }
@@ -954,11 +817,8 @@ class UserBookController extends Controller
 
         // Get book with pivot data from target user's library
         $userBook = $targetUser->books()
-            ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'position')
+            ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'position', 'own_format')
             ->where('books.id', $book->id)
-            ->with(['reviews' => function ($query) use ($currentUser) {
-                $query->visibleTo($currentUser)->with('user:id,display_name,username,avatar');
-            }])
             ->first();
 
         if (! $userBook) {
@@ -971,7 +831,7 @@ class UserBookController extends Controller
         }
 
         // Convert to array and enrich with Amazon links
-        $bookData = $userBook->toArray();
+        $bookData = $userBook->setRelation('reviews', $userBook->workReviews($currentUser))->toArray();
         $enrichedBooks = $amazonService->enrichBooksWithAmazonLinks(
             [$bookData],
             ['locale' => $request->header('Accept-Language', 'en-US')]

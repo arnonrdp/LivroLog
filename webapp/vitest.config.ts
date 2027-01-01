@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [vue() as Parameters<typeof defineConfig>[0] extends { plugins?: infer P } ? (P extends Array<infer E> ? E : never) : never],
   resolve: {
     alias: {
+        // jsdom is a browser, but without this Node gets the server build, which cannot mount anything
+        quasar: 'quasar/dist/quasar.client.js',
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       '@vue/devtools-kit': fileURLToPath(new URL('./src/tests/mocks/devtools-kit.ts', import.meta.url))
     }

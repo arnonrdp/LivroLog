@@ -2,6 +2,7 @@ import type { Review } from './Review'
 import type { Tag } from './Tag'
 
 export type ReadingStatus = 'want_to_read' | 'reading' | 'read' | 'abandoned' | 'on_hold' | 're_reading'
+export type BookFormat = 'paperback' | 'hardcover' | 'pocket' | 'ebook' | 'audiobook'
 export type AsinStatus = 'pending' | 'processing' | 'completed' | 'failed'
 
 export interface TextSegment {
@@ -28,6 +29,7 @@ export interface Book {
   amazon_asin?: string
   amazon_buy_link?: string
   amazon_links?: AmazonLink[]
+  amazon_other_edition?: boolean // the links are of another edition of the work
   amazon_rating?: number
   amazon_rating_count?: number
   amazon_region?: string
@@ -39,6 +41,9 @@ export interface Book {
   description?: string
   formatted_description?: DescriptionBlock[]
   edition?: string
+  editions_count?: number // covers to choose from
+  format?: BookFormat | null
+  found_title?: string | null // search: the title that was found, when the cover shown has another one
   google_id?: string
   id: string
   industry_identifiers?: string | { identifier: string; type: string }[]
@@ -46,12 +51,14 @@ export interface Book {
   ISBN?: string
   language: string
   link?: string
+  other_editions?: Book[] // search: editions that only the book APIs know
   page_count?: number
   pivot?: {
     added_at?: string
     book_id: string
     created_at?: string
     is_private?: boolean
+    own_format?: BookFormat | null // what the reader says their copy is
     position?: number | null // custom shelf order, set by dragging
     rating?: number
     read_at?: string
@@ -62,6 +69,7 @@ export interface Book {
     updated_at?: string
     user_id: string
   }
+  published_date?: string | null
   publisher?: string
   readIn?: string | number
   reviews?: Review[]
@@ -70,6 +78,7 @@ export interface Book {
   thumbnail?: string | null
   title: string
   updated_at?: string
+  work_id?: number | null // the same for every edition
 }
 
 export interface GoogleBook {

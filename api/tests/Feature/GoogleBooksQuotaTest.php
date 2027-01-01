@@ -59,7 +59,7 @@ class GoogleBooksQuotaTest extends TestCase
         $this->assertSame([false, true, true], [$result['success'], $result['retry'], $result['daily_limit']]);
 
         Book::factory()->create(['title' => 'Duna', 'authors' => 'Frank Herbert', 'isbn' => '9789896605858', 'language' => 'pt-BR']);
-        $this->google(200, ['items' => [['id' => 'g1', 'volumeInfo' => ['title' => 'Duna', 'authors' => ['Frank Herbert']]]]]);
+        $this->google(200, ['items' => [['id' => 'g1', 'volumeInfo' => ['title' => 'Messias de Duna', 'authors' => ['Frank Herbert']]]]]);
 
         // The import, the search of the site and the finder: none of them asks
         $this->assertTrue($google->search('Duna')['daily_limit']);

@@ -1,4 +1,5 @@
 import { setActivePinia, createPinia } from 'pinia'
+import { Notify } from 'quasar'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Book, ReadingStatus, User } from '@/models'
 
@@ -372,29 +373,32 @@ describe('UserBook Store', () => {
       expect(store._isLoading).toBe(false)
     })
 
-    it('should replace book with Amazon edition', async () => {
-      const amazonBook = {
-        id: 'B-AMAZON-123',
-        title: 'Amazon Edition',
-        authors: 'Test Author',
-        amazon_asin: 'B00ASIN123',
-        thumbnail: 'https://amazon.com/cover.jpg'
-      }
-      mockAxios.put.mockResolvedValueOnce({ data: { book: amazonBook } })
+    it('should undo the change of cover, with the format the reader had set', async () => {
+      const notify = vi.spyOn(Notify, 'create')
+      const old = { ...mockBook, pivot: { book_id: 'B-TEST-1234', user_id: 'U-1', own_format: 'pocket' as const } }
+      mockAxios.put.mockResolvedValueOnce({ data: { book: { ...mockBook, id: 'B-NEW-EDITION' } } }).mockResolvedValueOnce({ data: { book: old } })
 
       const store = useUserBookStore()
       const userStore = useUserStore()
-      userStore._me = createMockUser([mockBook])
+      userStore._me = createMockUser([old])
 
-      await store.replaceUserBook('B-TEST-1234', amazonBook as Book)
+      await store.replaceUserBook('B-TEST-1234', 'B-NEW-EDITION')
+      expect(userStore.me.books?.map((book) => book.id)).toEqual(['B-NEW-EDITION'])
 
-      expect(mockAxios.put).toHaveBeenCalledWith(
-        '/user/books/B-TEST-1234/replace',
-        expect.objectContaining({
-          amazon_asin: 'B00ASIN123',
-          title: 'Amazon Edition'
-        })
-      )
+      const { actions } = notify.mock.calls.at(-1)![0] as { actions: { handler: () => void }[] }
+      actions[0]!.handler()
+
+      await vi.waitFor(() => expect(userStore.me.books?.map((book) => book.id)).toEqual(['B-TEST-1234']))
+      expect(mockAxios.put).toHaveBeenLastCalledWith('/user/books/B-NEW-EDITION/replace', { new_book_id: 'B-TEST-1234', own_format: 'pocket' })
+    })
+
+    it('should find another edition of the same work on the shelf', () => {
+      const store = useUserBookStore()
+      useUserStore()._me = createMockUser([{ ...mockBook, work_id: 7 }])
+
+      expect(store.shelfEdition({ id: 'B-OTHER', work_id: 7 })?.id).toBe('B-TEST-1234')
+      expect(store.shelfEdition({ id: 'B-OTHER', work_id: 8 })).toBeUndefined()
+      expect(store.shelfEdition({ id: 'B-OTHER', work_id: null })).toBeUndefined()
     })
 
     it('should handle error when replacing fails', async () => {

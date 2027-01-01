@@ -178,11 +178,6 @@ class BookEnrichmentService
             $data['google_id'] = $googleBookData['id'];
         }
 
-        // Determine format based on available information
-        if (! in_array('format', $skipFields)) {
-            $data['format'] = $this->determineFormat($googleBookData);
-        }
-
         // Information quality
         $data['info_quality'] = $this->determineInfoQuality(
             $data,
@@ -475,30 +470,6 @@ class BookEnrichmentService
     }
 
     /**
-     * Determines book format based on available information
-     */
-    private function determineFormat(array $googleBookData): ?string
-    {
-        $saleInfo = $googleBookData['saleInfo'] ?? [];
-        $accessInfo = $googleBookData['accessInfo'] ?? [];
-
-        // If there's sale information, checks if it's an ebook
-        if (isset($saleInfo['isEbook']) && $saleInfo['isEbook']) {
-            return 'ebook';
-        }
-
-        // If there's epub/pdf information
-        if (isset($accessInfo['epub']['isAvailable']) &&
-            $accessInfo['epub']['isAvailable']) {
-            return 'ebook';
-        }
-
-        // For now, assumes paperback for physical books
-        // Can be improved with more specific logic
-        return 'paperback';
-    }
-
-    /**
      * Converts dimensions to millimeters
      */
     private function convertToMillimeters(string $dimension): ?float
@@ -533,7 +504,7 @@ class BookEnrichmentService
     private function determineInfoQuality(array $data, $height = null, $width = null, $thickness = null): string
     {
         $enhancedFields = ['description', 'published_date', 'page_count', 'publisher'];
-        $completeFields = ['format', 'categories', 'google_id'];
+        $completeFields = ['categories', 'google_id'];
 
         $enhancedCount = 0;
         $completeCount = 0;
@@ -555,7 +526,7 @@ class BookEnrichmentService
             $completeCount++;
         }
 
-        if ($completeCount >= 3) {
+        if ($completeCount >= 2) {
             return 'complete';
         } elseif ($enhancedCount >= 2) {
             return 'enhanced';

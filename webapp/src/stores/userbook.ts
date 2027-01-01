@@ -1,10 +1,20 @@
 import { i18n } from '@/locales'
-import type { Book, ReadingStatus } from '@/models'
+import type { Book, BookFormat, ReadingStatus } from '@/models'
 import api from '@/utils/axios'
 import { trackShelfSize } from '@/utils/trackShelfSize'
 import { defineStore } from 'pinia'
 import { Notify } from 'quasar'
 import { useUserStore } from './user'
+
+function isSameEdition(mine: Book, book: Partial<Book>): boolean {
+  return (
+    (!!book.id && mine.id === book.id) ||
+    (!!book.google_id && mine.google_id === book.google_id) ||
+    (!!book.amazon_asin && mine.amazon_asin === book.amazon_asin) ||
+    // Older data: the id of a book from outside is its google_id
+    (!!book.id && !book.id.startsWith('B-') && mine.google_id === book.id)
+  )
+}
 
 export const useUserBookStore = defineStore('userbook', {
   state: () => ({
@@ -16,7 +26,17 @@ export const useUserBookStore = defineStore('userbook', {
 
   getters: {
     book: (state) => state._book,
-    isLoading: (state) => state._isLoading
+    isLoading: (state) => state._isLoading,
+
+    /** This very edition on the reader's shelf or, if there is none, another one of the same work */
+    shelfEdition: () => {
+      const userStore = useUserStore()
+      return (book?: Partial<Book> | null): Book | undefined => {
+        if (!book) return undefined
+        const books = userStore.me?.books || []
+        return books.find((mine) => isSameEdition(mine, book)) ?? books.find((mine) => !!book.work_id && mine.work_id === book.work_id)
+      }
+    }
   },
 
   actions: {
@@ -38,6 +58,12 @@ export const useUserBookStore = defineStore('userbook', {
           return []
         })
         .finally(() => (this._isLoading = false))
+    },
+
+    /** The session comes without the books: whoever shows what is on the shelf asks for them first */
+    loadShelf() {
+      const { me } = useUserStore()
+      if (me?.id && !me.books) this.getUserBooks()
     },
 
     async getUserBook(bookId: string) {
@@ -69,33 +95,13 @@ export const useUserBookStore = defineStore('userbook', {
         .finally(() => (this._isLoading = false))
     },
 
-    async postUserBooks(book: Book, isPrivate: boolean = false, readingStatus: ReadingStatus = 'read') {
+    /** @param chooseCover Called with the added book when the reader wants another cover than the one it came with */
+    async postUserBooks(book: Book, isPrivate: boolean = false, readingStatus: ReadingStatus = 'read', chooseCover?: (added: Book) => void) {
       this._isLoading = true
       const userStore = useUserStore()
 
-      // Check if book is already in user's library BEFORE making API call
-      const userBooks = userStore.me.books || []
-      const isAlreadyInLibrary = userBooks.some((userBook) => {
-        // Check by internal ID (if book.id exists and is internal)
-        if (book.id && book.id.startsWith('B-') && userBook.id === book.id) {
-          return true
-        }
-        // Check by google_id (most reliable for external books)
-        if (book.google_id && userBook.google_id === book.google_id) {
-          return true
-        }
-        // Check by amazon_asin (for Amazon books)
-        if (book.amazon_asin && userBook.amazon_asin === book.amazon_asin) {
-          return true
-        }
-        // Legacy check: if book.id is actually a google_id (shouldn't happen now but keep for safety)
-        if (book.id && !book.id.startsWith('B-') && userBook.google_id === book.id) {
-          return true
-        }
-        return false
-      })
-
-      if (isAlreadyInLibrary) {
+      // Another edition of the same work does not count: some readers have both
+      if (userStore.me.books?.some((mine) => isSameEdition(mine, book))) {
         this._isLoading = false
         return false
       }
@@ -167,7 +173,16 @@ export const useUserBookStore = defineStore('userbook', {
               })
             }
           }
-          Notify.create({ message: i18n.global.t('book-added-to-library'), type: 'positive' })
+          Notify.create({
+            message: i18n.global.t('book-added-to-library'),
+            type: 'positive',
+            ...(chooseCover && addedBook
+              ? {
+                  timeout: 8000,
+                  actions: [{ label: i18n.global.t('editions.choose-mine'), color: 'white', noCaps: true, handler: () => chooseCover(addedBook) }]
+                }
+              : {})
+          })
           return true
         })
         .catch((error) => {
@@ -177,7 +192,10 @@ export const useUserBookStore = defineStore('userbook', {
         .finally(() => (this._isLoading = false))
     },
 
-    async patchUserBook(bookId: Book['id'], payload: { read_at?: string; is_private?: boolean; reading_status?: ReadingStatus }) {
+    async patchUserBook(
+      bookId: Book['id'],
+      payload: { read_at?: string; is_private?: boolean; reading_status?: ReadingStatus; own_format?: BookFormat | null }
+    ) {
       this._isLoading = true
       const userStore = useUserStore()
       return api
@@ -190,6 +208,7 @@ export const useUserBookStore = defineStore('userbook', {
               if (payload.read_at !== undefined) updatedPivot.read_at = payload.read_at
               if (payload.is_private !== undefined) updatedPivot.is_private = payload.is_private
               if (payload.reading_status !== undefined) updatedPivot.reading_status = payload.reading_status
+              if (payload.own_format !== undefined) updatedPivot.own_format = payload.own_format
               return { ...book, pivot: updatedPivot }
             }
             return book
@@ -205,6 +224,8 @@ export const useUserBookStore = defineStore('userbook', {
             Notify.create({ message: i18n.global.t('privacy-updated'), type: 'positive' })
           } else if (payload.reading_status !== undefined) {
             Notify.create({ message: i18n.global.t('reading-status-updated'), type: 'positive' })
+          } else if (payload.own_format !== undefined) {
+            Notify.create({ message: i18n.global.t('book-updated'), type: 'positive' })
           }
 
           return response.data
@@ -258,39 +279,15 @@ export const useUserBookStore = defineStore('userbook', {
         .finally(() => (this._isLoading = false))
     },
 
-    // Replace user book with another edition (v3 - supports Amazon editions)
-    async replaceUserBook(oldBookId: Book['id'], newBook: Book | string) {
+    /** Another edition in the place of this one: everything else stays, so instead of asking first it can be undone */
+    async replaceUserBook(oldBookId: Book['id'], newBookId: Book['id'], undo?: { own_format: BookFormat | null }): Promise<Book> {
       this._isLoading = true
       const userStore = useUserStore()
-
-      // Build payload based on whether newBook is an ID or a Book object
-      let payload: {
-        new_book_id?: string
-        amazon_asin?: string
-        title?: string
-        authors?: string
-        thumbnail?: string
-        description?: string
-        publisher?: string
-      }
-      if (typeof newBook === 'string') {
-        // It's a book ID
-        payload = { new_book_id: newBook }
-      } else {
-        // It's a Book object (from Amazon) - send relevant fields
-        payload = {
-          new_book_id: newBook.id || undefined,
-          amazon_asin: newBook.amazon_asin || undefined,
-          title: newBook.title,
-          authors: newBook.authors || undefined,
-          thumbnail: newBook.thumbnail || undefined,
-          description: newBook.description || undefined,
-          publisher: newBook.publisher || undefined
-        }
-      }
+      const old = (userStore.me.books || []).find((book) => book.id === oldBookId)
+      const ownFormat = (this._book?.id === oldBookId ? this._book.pivot?.own_format : old?.pivot?.own_format) ?? null
 
       return api
-        .put(`/user/books/${oldBookId}/replace`, payload)
+        .put(`/user/books/${oldBookId}/replace`, { new_book_id: newBookId, ...undo })
         .then((response) => {
           const newBook = response.data.book
 
@@ -308,9 +305,27 @@ export const useUserBookStore = defineStore('userbook', {
           }
 
           // Update _book if it's the current book being viewed
-          if (this._book.id === oldBookId) {
+          if (this._book?.id === oldBookId) {
             this._book = newBook
           }
+
+          Notify.create(
+            undo
+              ? { message: i18n.global.t('editions.restored'), type: 'positive' }
+              : {
+                  message: i18n.global.t('editions.changed'),
+                  type: 'positive',
+                  timeout: 8000,
+                  actions: [
+                    {
+                      label: i18n.global.t('editions.undo'),
+                      color: 'white',
+                      noCaps: true,
+                      handler: () => void this.replaceUserBook(newBookId, oldBookId, { own_format: ownFormat }).catch(() => undefined)
+                    }
+                  ]
+                }
+          )
 
           return newBook
         })

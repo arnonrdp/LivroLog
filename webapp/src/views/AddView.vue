@@ -33,28 +33,7 @@
 
     <TheLoading v-show="isSearching" />
 
-    <section class="items-baseline justify-center row">
-      <figure v-for="(book, index) in books" :key="index" class="relative-position q-mx-md q-my-lg" data-testid="book-result">
-        <q-btn
-          :color="isBookInLibrary(book) ? 'positive' : 'primary'"
-          data-testid="add-book-btn"
-          :disable="isBookInLibrary(book)"
-          :icon="isBookInLibrary(book) ? 'check' : 'add'"
-          round
-          @click.once="addBook(book)"
-        />
-        <div class="book-cover" @click="showBookReviews(book)">
-          <img v-if="book.thumbnail" :alt="`Cover of ${book.title}`" :src="book.thumbnail" style="width: 8rem" />
-          <BookCoverPlaceholder v-else size="md" :title="book.title" />
-        </div>
-        <figcaption style="max-width: 8rem">{{ book.title }}</figcaption>
-        <figcaption id="authors" style="max-width: 8rem">
-          <span class="text-body2 text-weight-bold">
-            {{ book.authors || $t('unknown-author') }}
-          </span>
-        </figcaption>
-      </figure>
-    </section>
+    <BookResults :books="books" class="q-mt-md" @select="showBookReviews" />
 
     <!-- Add Your Own Book Section -->
     <div v-if="hasSearched && !isSearching" class="add-own-book-section" data-testid="add-own-book-section">
@@ -113,10 +92,10 @@
 <script setup lang="ts">
 import PasteBookList from '@/components/add/PasteBookList.vue'
 import TheLoading from '@/components/add/TheLoading.vue'
-import BookCoverPlaceholder from '@/components/common/BookCoverPlaceholder.vue'
+import BookResults from '@/components/common/BookResults.vue'
 import BookDialog from '@/components/home/BookDialog.vue'
 import type { Book } from '@/models'
-import { useBookStore, useGoodReadsImportStore, useUserBookStore, useUserStore } from '@/stores'
+import { useBookStore, useGoodReadsImportStore } from '@/stores'
 import api from '@/utils/axios'
 import { trackShelfSize } from '@/utils/trackShelfSize'
 import { Notify } from 'quasar'
@@ -129,8 +108,6 @@ const router = useRouter()
 
 const bookStore = useBookStore()
 const importStore = useGoodReadsImportStore()
-const userBookStore = useUserBookStore()
-const userStore = useUserStore()
 
 const books = ref<Book[]>([])
 const seek = ref('')
@@ -153,10 +130,6 @@ async function search() {
   isSearching.value = true
   hasSearched.value = true
   books.value = (await bookStore.getBooks({ search: seek.value }).finally(() => (isSearching.value = false))) || []
-}
-
-async function addBook(book: Book) {
-  await userBookStore.postUserBooks(book)
 }
 
 function clearSearch() {
@@ -202,25 +175,6 @@ function submitAmazonUrl() {
     })
 }
 
-function isBookInLibrary(book: Book): boolean {
-  const userBooks = userStore.me.books || []
-  return userBooks.some((userBook) => {
-    // Check by internal ID (if book.id exists and is internal)
-    if (book.id && book.id.startsWith('B-') && userBook.id === book.id) {
-      return true
-    }
-    // Check by google_id (most reliable for external books)
-    if (book.google_id && userBook.google_id === book.google_id) {
-      return true
-    }
-    // Legacy check: if book.id is actually a google_id
-    if (book.id && !book.id.startsWith('B-') && userBook.google_id === book.id) {
-      return true
-    }
-    return false
-  })
-}
-
 function showBookReviews(book: Book) {
   // If the book has an ID (it's in our database), pass the ID
   // Otherwise, pass the entire book data for display
@@ -238,26 +192,6 @@ function showBookReviews(book: Book) {
 <style scoped lang="sass">
 .paste-list
   max-width: 32rem
-
-figure
-  & button
-    opacity: 0
-    position: absolute
-    right: -1.5rem
-    top: -1rem
-    visibility: hidden
-    z-index: 1
-  &:hover button, & button:hover
-    opacity: 1
-    transition: 0.5s
-    visibility: visible
-
-.book-cover
-  cursor: pointer
-  transition: transform 0.2s ease
-
-  &:hover
-    transform: scale(1.05)
 
 .add-own-book-section
   margin-top: 2rem

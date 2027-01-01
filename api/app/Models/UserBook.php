@@ -35,6 +35,7 @@ class UserBook extends Pivot
         'is_private',
         'reading_status',
         'position',
+        'own_format',
     ];
 
     protected $casts = [

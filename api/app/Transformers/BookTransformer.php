@@ -9,6 +9,7 @@ class BookTransformer
      */
     private const BASIC_FIELDS = [
         'id',
+        'work_id',
         'google_id',
         'title',
         'authors',
@@ -20,6 +21,7 @@ class BookTransformer
         'asin_processed_at',
         'thumbnail',
         'description',
+        'format',
     ];
 
     /**
@@ -38,10 +40,10 @@ class BookTransformer
         'preview_link',
         'info_link',
         'edition',
-        'format',
         'info_quality',
         'enriched_at',
         'amazon_links',
+        'amazon_other_edition',
         'created_at',
         'updated_at',
     ];
@@ -80,10 +82,8 @@ class BookTransformer
             $fields = array_merge($fields, self::DETAIL_FIELDS);
         }
 
-        // Internal: the search ranks by language, which is not in the basic response
-        if (in_array('language', $includes)) {
-            $fields[] = 'language';
-        }
+        // Internal: the search ranks and groups by these, which are not in the basic response
+        $fields = array_merge($fields, array_intersect(['language', 'subtitle', 'categories'], $includes));
 
         $result = [];
 

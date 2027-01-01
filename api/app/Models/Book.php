@@ -8,9 +8,11 @@ use App\Services\AmazonLinkEnrichmentService;
 use App\Services\AmazonScraperService;
 use App\Services\WorkFinder;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Str;
 
 /**
@@ -37,7 +39,7 @@ use Illuminate\Support\Str;
  *     @OA\Property(property="publisher", type="string", example="HarperCollins", nullable=true),
  *     @OA\Property(property="published_date", type="string", format="date", nullable=true),
  *     @OA\Property(property="page_count", type="integer", example=423, nullable=true),
- *     @OA\Property(property="format", type="string", enum={"hardcover", "paperback", "ebook", "audiobook"}, nullable=true),
+ *     @OA\Property(property="format", type="string", enum={"paperback", "hardcover", "pocket", "ebook", "audiobook"}, nullable=true),
  *     @OA\Property(property="print_type", type="string", example="BOOK", nullable=true),
  *     @OA\Property(property="height", type="number", format="float", example=198.5, nullable=true, description="Height in millimeters"),
  *     @OA\Property(property="width", type="number", format="float", example=129.2, nullable=true, description="Width in millimeters"),
@@ -60,6 +62,8 @@ use Illuminate\Support\Str;
  */
 class Book extends Model
 {
+    public const FORMATS = ['paperback', 'hardcover', 'pocket', 'ebook', 'audiobook'];
+
     use HasFactory;
 
     // Constants to avoid duplication
@@ -194,6 +198,46 @@ class Book extends Model
     }
 
     /**
+     * Every edition of the same work, this one included, the one to show first
+     *
+     * @return Collection<int, Book>
+     */
+    public function editions(): Collection
+    {
+        return once(fn () => $this->work_id ? Work::sortEditions(static::where('work_id', $this->work_id)->withReadersCount()->get()) : new Collection([$this]));
+    }
+
+    public function scopeWithReadersCount(Builder $query): void
+    {
+        $query->withCount(['users as readers_count' => fn (Builder $query) => $query->where('users_books.is_private', false)]);
+    }
+
+    /**
+     * The reviews of every edition, newest first. Who reviewed two of them counts once.
+     *
+     * @return Collection<int, Review>
+     */
+    public function workReviews(?User $reader = null, bool $onlyPublic = false): Collection
+    {
+        // ponytail: loads them all; page in the database when a work has thousands
+        return Review::forBook($this->id)
+            ->when($onlyPublic, fn (Builder $query) => $query->public(), fn (Builder $query) => $query->visibleTo($reader))
+            ->with(['user:id,display_name,username,avatar', 'book'])
+            ->latest()->orderBy('id')->get()
+            ->unique('user_id')->values()
+            ->each(fn (Review $review) => $review->setRelation('edition', collect($review->book->only(['id', 'title', 'thumbnail', 'publisher', 'language', 'format'])
+                + ['year' => $review->book->published_date?->format('Y')]))->unsetRelation('book'));
+    }
+
+    /**
+     * The public ratings of the work, one per reader
+     */
+    private function ratings(): SupportCollection
+    {
+        return once(fn () => Review::forBook($this->id)->public()->latest()->orderBy('id')->get(['user_id', 'rating'])->unique('user_id')->pluck('rating'));
+    }
+
+    /**
      * The authors that belong to the book.
      */
     public function authors()
@@ -208,7 +252,7 @@ class Book extends Model
     {
         return $this->belongsToMany(User::class, 'users_books')
             ->using(UserBook::class)
-            ->withPivot('added_at', 'read_at', 'is_private', 'reading_status')
+            ->withPivot('added_at', 'read_at', 'is_private', 'reading_status', 'own_format')
             ->withTimestamps();
     }
 
@@ -245,19 +289,19 @@ class Book extends Model
     }
 
     /**
-     * Get the average rating for the book.
+     * Get the average rating for the work, which is the same for all its editions.
      */
     public function getAverageRatingAttribute()
     {
-        return $this->reviews()->public()->avg('rating');
+        return $this->ratings()->avg();
     }
 
     /**
-     * Get the total number of reviews for the book.
+     * Get the number of readers who reviewed any edition of the work.
      */
     public function getReviewsCountAttribute()
     {
-        return $this->reviews()->public()->count();
+        return $this->ratings()->count();
     }
 
     /**
@@ -454,11 +498,28 @@ class Book extends Model
         $service = app(AmazonLinkEnrichmentService::class);
 
         // Use getAttributes() instead of toArray() to avoid infinite recursion
-        return $service->generateAllRegionLinks($this->getAttributes());
+        return $service->generateAllRegionLinks(($this->editionOnSale() ?? $this)->getAttributes());
+    }
+
+    /**
+     * Whether the Amazon links are of another edition, because Amazon is not known to have this one
+     */
+    public function getAmazonOtherEditionAttribute(): bool
+    {
+        return $this->editionOnSale() !== null;
+    }
+
+    private function editionOnSale(): ?Book
+    {
+        if ($this->amazon_asin || ! $this->exists || ! $this->work_id) {
+            return null;
+        }
+
+        return $this->editions()->first(fn (Book $book) => $book->amazon_asin && $book->id !== $this->id);
     }
 
     /**
      * Append formatted date and review stats to JSON output
      */
-    protected $appends = ['formatted_published_date', 'average_rating', 'reviews_count', 'formatted_description', 'amazon_links'];
+    protected $appends = ['formatted_published_date', 'average_rating', 'reviews_count', 'formatted_description', 'amazon_links', 'amazon_other_edition'];
 }

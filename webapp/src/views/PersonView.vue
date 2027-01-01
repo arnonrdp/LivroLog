@@ -103,7 +103,7 @@ import ActivityGroup from '@/components/feed/ActivityGroup.vue'
 import ShelfDialog from '@/components/home/ShelfDialog.vue'
 import TheShelf from '@/components/home/TheShelf.vue'
 import ReadingStats from '@/components/profile/ReadingStats.vue'
-import { useActivityStore, useAuthStore, useFollowStore, useUserStore } from '@/stores'
+import { useActivityStore, useAuthStore, useFollowStore, useUserBookStore, useUserStore } from '@/stores'
 import { sortBooks } from '@/utils'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -132,6 +132,7 @@ const { t } = useI18n()
 
 const activityStore = useActivityStore()
 const authStore = useAuthStore()
+const userBookStore = useUserBookStore()
 const userStore = useUserStore()
 const followStore = useFollowStore()
 
@@ -312,6 +313,8 @@ onMounted(async () => {
       // Clear previous user data to avoid showing stale data
       userStore.$patch({ _user: {} })
       await userStore.getUser(username)
+    } else {
+      userBookStore.loadShelf()
     }
   }
 })

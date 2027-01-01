@@ -16,13 +16,20 @@
       <!-- Header: cover, title, author, rating, primary actions -->
       <q-card-section class="panel-head">
         <div class="row no-wrap items-start q-gutter-md">
-          <div class="cover-wrap" :class="{ 'cursor-pointer': isOwnShelf && isBookInLibrary }" @click="onCoverClick">
+          <div class="cover-wrap">
             <img v-if="book?.thumbnail" :alt="`Cover of ${book?.title}`" class="cover" :src="book.thumbnail" />
             <BookCoverPlaceholder v-else :title="book?.title || ''" />
-            <div v-if="isOwnShelf && isBookInLibrary" class="cover-overlay column flex-center">
-              <q-icon color="white" name="swap_horiz" size="sm" />
-              <div class="text-white text-caption">{{ $t('change-cover') }}</div>
-            </div>
+            <q-btn
+              v-if="isOwnShelf && isBookInLibrary"
+              class="change-cover full-width"
+              color="teal-9"
+              data-testid="change-cover-btn"
+              dense
+              flat
+              :label="$t('change-cover')"
+              no-caps
+              @click="$emit('replace-cover')"
+            />
           </div>
 
           <div class="col column no-wrap">
@@ -63,7 +70,7 @@
                   type="a"
                   @click="trackAffiliateClick(book?.id, amazonRegion ?? '')"
                 >
-                  <q-tooltip>{{ $t(book?.amazon_asin ? 'buy-on-amazon' : 'search-on-amazon') }}</q-tooltip>
+                  <q-tooltip>{{ $t(amazonLabel) }}</q-tooltip>
                 </q-btn>
               </template>
               <template v-else>
@@ -74,7 +81,7 @@
                   data-testid="amazon-btn"
                   :href="amazonLink"
                   icon="shopping_cart"
-                  :label="$t(book?.amazon_asin ? 'buy-on-amazon' : 'search-on-amazon')"
+                  :label="$t(amazonLabel)"
                   no-caps
                   rounded
                   target="_blank"
@@ -164,6 +171,10 @@
               <div class="info-label">{{ $t('pages') }}</div>
               <div class="text-body2">{{ book.page_count }}</div>
             </div>
+            <div v-if="book?.format">
+              <div class="info-label">{{ $t('editions.format') }}</div>
+              <div class="text-body2">{{ $t(`editions.${book.format}`) }}</div>
+            </div>
             <div v-if="book?.publisher">
               <div class="info-label">{{ $t('publisher') }}</div>
               <div class="text-body2">{{ book.publisher }}</div>
@@ -207,6 +218,18 @@
               @blur="flushReadAt"
               @update:model-value="queueReadAt"
             />
+            <q-select
+              v-model="form.own_format"
+              data-testid="own-format-select"
+              dense
+              emit-value
+              :hint="$t('editions.my-format-hint')"
+              :label="$t('editions.my-format')"
+              map-options
+              :options="formatOptions"
+              outlined
+              @update:model-value="emitPivot({ own_format: form.own_format })"
+            />
             <div class="row items-center">
               <q-checkbox
                 v-model="form.is_private"
@@ -244,10 +267,17 @@
 <script setup lang="ts">
 import BookCoverPlaceholder from '@/components/common/BookCoverPlaceholder.vue'
 import FormattedDescription from '@/components/common/FormattedDescription.vue'
-import type { Book, ReadingStatus, Review } from '@/models'
+import type { Book, BookFormat, ReadingStatus, Review } from '@/models'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { trackAffiliateClick } from '@/config/amazon'
+
+interface PivotUpdates {
+  is_private?: boolean
+  own_format?: BookFormat | null
+  read_at?: string
+  reading_status?: ReadingStatus
+}
 
 const props = withDefaults(
   defineProps<{
@@ -266,7 +296,7 @@ const emit = defineEmits<{
   add: []
   remove: []
   'replace-cover': []
-  'update-pivot': [updates: { is_private?: boolean; read_at?: string; reading_status?: ReadingStatus }]
+  'update-pivot': [updates: PivotUpdates]
 }>()
 
 const showPanel = defineModel<boolean>({ default: false })
@@ -275,11 +305,17 @@ const { t } = useI18n()
 
 const form = reactive({
   is_private: false,
+  own_format: null as BookFormat | null,
   read_at: '',
   reading_status: 'read' as ReadingStatus
 })
 const showFullDescription = ref(false)
 const tab = ref('about')
+
+const amazonLabel = computed(() => {
+  if (props.book?.amazon_asin) return 'buy-on-amazon'
+  return props.book?.amazon_other_edition ? 'editions.buy-another' : 'search-on-amazon'
+})
 
 const averageRating = computed(() => {
   if (!props.reviews.length) return 0
@@ -311,6 +347,11 @@ const hasLongDescription = computed(() => {
   return (book.description?.length || 0) > 350
 })
 
+const formatOptions = computed(() => [
+  ...(['paperback', 'hardcover', 'pocket', 'ebook', 'audiobook'] as const).map((value) => ({ label: t(`editions.${value}`), value })),
+  { label: t('editions.unknown-format'), value: null }
+])
+
 const readingStatusOptions = computed(() => [
   { label: t('want-to-read'), value: 'want_to_read' },
   { label: t('on-hold'), value: 'on_hold' },
@@ -328,10 +369,11 @@ const readingStatusLabel = computed(() => {
 // Watch the pivot VALUES, not the book reference: Pinia's $patch deep-merges into
 // the same object, so the reference never changes when the pivot arrives async.
 watch(
-  () => [props.book?.id, props.book?.pivot?.read_at, props.book?.pivot?.is_private, props.book?.pivot?.reading_status],
+  () => [props.book?.id, props.book?.pivot?.read_at, props.book?.pivot?.is_private, props.book?.pivot?.reading_status, props.book?.pivot?.own_format],
   () => {
     const pivot = props.book?.pivot
     form.is_private = Boolean(pivot?.is_private)
+    form.own_format = pivot?.own_format ?? props.book?.format ?? null
     form.read_at = pivot?.read_at ? new Date(pivot.read_at).toISOString().split('T')[0] || '' : ''
     form.reading_status = pivot?.reading_status || 'read'
   },
@@ -346,7 +388,7 @@ watch(showPanel, (value) => {
   }
 })
 
-function emitPivot(updates: { is_private?: boolean; read_at?: string; reading_status?: ReadingStatus }) {
+function emitPivot(updates: PivotUpdates) {
   emit('update-pivot', updates)
 }
 
@@ -365,10 +407,6 @@ function flushReadAt() {
   clearTimeout(readAtTimer)
   readAtTimer = null
   emitPivot({ read_at: form.read_at })
-}
-
-function onCoverClick() {
-  if (props.isOwnShelf && props.isBookInLibrary) emit('replace-cover')
 }
 </script>
 
@@ -418,16 +456,11 @@ function onCoverClick() {
     display: block
     width: 100%
 
-  .cover-overlay
-    background: rgba(0, 0, 0, 0.45)
-    border-radius: 4px
-    inset: 0
-    opacity: 0
-    position: absolute
-    transition: opacity 0.2s
-
-  &:hover .cover-overlay
-    opacity: 1
+  .change-cover
+    font-size: 0.8125rem
+    line-height: 1.2
+    margin-top: 0.25rem
+    min-height: 40px
 
 .panel-tabs
   padding: 0 0.75rem

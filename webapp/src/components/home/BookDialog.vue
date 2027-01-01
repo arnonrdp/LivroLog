@@ -56,6 +56,10 @@
                 <q-rating color="amber" :model-value="review.rating" readonly size="xs" />
               </div>
 
+              <div v-if="review.edition && describeEdition(review.edition)" class="text-caption text-grey-8 q-mb-xs">
+                {{ $t('editions.read-edition', { edition: describeEdition(review.edition) }) }}
+              </div>
+
               <div v-if="review.title" class="text-body2 text-weight-medium q-mb-xs">
                 {{ review.title }}
               </div>
@@ -182,16 +186,17 @@
     </q-card>
   </q-dialog>
 
-  <ChangeCoverDialog v-if="book" v-model="showReplaceDialog" :current-book="book" @replaced="onBookReplaced" />
+  <EditionPicker v-if="book" v-model="showReplaceDialog" :book="book" />
 </template>
 
 <script setup lang="ts">
 import { resolvePreferredRegion } from '@/config/amazon'
+import EditionPicker from '@/components/common/EditionPicker.vue'
 import BookDetailsPanel from '@/components/home/BookDetailsPanel.vue'
 import BookTagsSection from '@/components/home/BookTagsSection.vue'
-import ChangeCoverDialog from '@/components/home/ChangeCoverDialog.vue'
-import type { Book, CreateReviewRequest, ReadingStatus, Review, UpdateReviewRequest } from '@/models'
+import type { Book, BookFormat, CreateReviewRequest, ReadingStatus, Review, UpdateReviewRequest } from '@/models'
 import { useBookStore, useReviewStore, useUserBookStore, useUserStore } from '@/stores'
+import { describeEdition } from '@/utils/edition'
 import { useQuasar } from 'quasar'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -228,6 +233,8 @@ const MAX_POLLING_TIME = 120000
 const POLLING_INTERVAL = 5000
 const pollingInterval = ref<number | null>(null)
 const pollingStartTime = ref<Date | null>(null)
+// The edition in the place of props.bookId, after the reader changed the cover
+const replacedId = ref<string | null>(null)
 const reviewToDelete = ref<string | null>(null)
 const showDeleteDialog = ref(false)
 const showReplaceDialog = ref(false)
@@ -331,6 +338,7 @@ watch(
   showDialog,
   async (newValue) => {
     if (newValue) {
+      replacedId.value = null
       resetReviewForm()
       // Reviews will be loaded via API
       loading.value = true
@@ -421,9 +429,21 @@ watch(showDialog, async (newValue) => {
   }
 })
 
+// Changing the cover, and undoing it from the notice, puts another book in the store
+watch(
+  () => userBookStore.book?.id,
+  (id, oldId) => {
+    if (showDialog.value && id && oldId && id !== oldId && oldId === getBookId()) {
+      replacedId.value = id
+      bookStore.$patch({ _book: userBookStore.book })
+      updateLibraryStatus()
+    }
+  }
+)
+
 function getBookId(): string | null {
   if (props.bookId) {
-    return props.bookId
+    return replacedId.value ?? props.bookId
   }
 
   if (!book.value) return null
@@ -552,7 +572,7 @@ function deleteReview(reviewId: string) {
   showDeleteDialog.value = true
 }
 
-async function onUpdateBookData(updates: { read_at?: string; is_private?: boolean; reading_status?: ReadingStatus }) {
+async function onUpdateBookData(updates: { read_at?: string; is_private?: boolean; own_format?: BookFormat | null; reading_status?: ReadingStatus }) {
   // Skip if initializing (to avoid updating during initial data load)
   if (isInitializing.value) return
 
@@ -578,6 +598,7 @@ async function onUpdateBookData(updates: { read_at?: string; is_private?: boolea
         if (updates.read_at !== undefined) updatedPivot.read_at = updates.read_at
         if (updates.is_private !== undefined) updatedPivot.is_private = updates.is_private
         if (updates.reading_status !== undefined) updatedPivot.reading_status = updates.reading_status
+        if (updates.own_format !== undefined) updatedPivot.own_format = updates.own_format
         userBookStore.$patch({ _book: { ...userBookStore.book, pivot: updatedPivot } })
       }
     })
@@ -802,16 +823,5 @@ function openReplaceDialog() {
   if (!props.userIdentifier && isBookInLibrary.value && book.value) {
     showReplaceDialog.value = true
   }
-}
-
-function onBookReplaced(newBook: Book) {
-  // Update the book being viewed (this triggers reactive updates throughout the component)
-  bookStore.$patch({ _book: newBook })
-  userBookStore.$patch({ _book: newBook })
-
-  // Update library status with the new book
-  updateLibraryStatus()
-
-  // No need to reload - the new book already comes with reviews and pivot data from the API
 }
 </script>

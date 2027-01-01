@@ -32,9 +32,7 @@
 
     <!-- Loading State -->
     <div v-if="isLoading" class="loading-container">
-      <div class="skeleton-grid">
-        <q-skeleton v-for="n in 12" :key="n" class="skeleton-card" height="200px" />
-      </div>
+      <q-skeleton v-for="n in 6" :key="n" class="skeleton-row" height="96px" />
     </div>
 
     <!-- Empty State -->
@@ -51,23 +49,7 @@
       <p>{{ $t('search.initial-hint') }}</p>
     </div>
 
-    <!-- Results Grid -->
-    <div v-else class="results-grid">
-      <div v-for="(book, idx) in books" :key="book.id || idx" class="book-card" @click="navigateToBook(book)">
-        <div class="book-cover">
-          <q-img v-if="book.thumbnail" :alt="book.title" fit="cover" :ratio="2 / 3" :src="book.thumbnail">
-            <template v-slot:error>
-              <BookCoverPlaceholder :title="book.title" />
-            </template>
-          </q-img>
-          <BookCoverPlaceholder v-else :title="book.title" />
-        </div>
-        <div class="book-info">
-          <h4 class="book-title">{{ book.title }}</h4>
-          <p class="book-author">{{ book.authors || $t('search.unknown-author') }}</p>
-        </div>
-      </div>
-    </div>
+    <BookResults v-else :books="books" @select="navigateToBook" />
 
     <!-- Add Your Own Book Section (for authenticated users only) -->
     <div v-if="hasSearched && !isLoading && authStore.isAuthenticated" class="add-own-book-section" data-testid="add-own-book-section">
@@ -122,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import BookCoverPlaceholder from '@/components/common/BookCoverPlaceholder.vue'
+import BookResults from '@/components/common/BookResults.vue'
 import type { Book } from '@/models'
 import { useAuthStore, useBookStore } from '@/stores'
 import api from '@/utils/axios'
@@ -240,36 +222,13 @@ function navigateToBook(book: Book) {
     // Book already exists in database
     router.push(`/books/${book.id}`)
   } else {
-    // Book from external source (Amazon), need to create it first
+    // Book from external source: it needs an id before it has a page
     isLoading.value = true
 
-    // Prepare book data for creation (include all Amazon data from search)
-    const bookData = {
-      title: book.title,
-      authors: book.authors,
-      isbn: book.isbn || book.ISBN,
-      thumbnail: book.thumbnail,
-      description: book.description,
-      publisher: book.publisher,
-      language: book.language,
-      page_count: book.page_count,
-      google_id: book.google_id,
-      amazon_asin: book.amazon_asin,
-      amazon_rating: book.amazon_rating,
-      amazon_rating_count: book.amazon_rating_count
-    }
-
     bookStore
-      .postBook(bookData)
-      .then((response) => {
-        // API returns { book: ..., enriched: ..., message: ... }
-        const createdBook = response?.book || response
-        if (createdBook?.id) {
-          router.push(`/books/${createdBook.id}`)
-        } else {
-          console.error('Created book has no ID:', response)
-          Notify.create({ message: 'Error loading book details', type: 'negative' })
-        }
+      .postExternalBook(book)
+      .then((created) => {
+        router.push(`/books/${created.id}`)
       })
       .catch((error) => {
         console.error('Error creating book:', error)
@@ -334,7 +293,8 @@ function submitAmazonUrl() {
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08)
 
 .results-header
-  margin-bottom: 1.5rem
+  margin: 0 auto 0.5rem
+  max-width: 720px
 
   h2
     color: #1a1a2e
@@ -348,13 +308,10 @@ function submitAmazonUrl() {
   padding: 3rem 1rem
   text-align: center
 
-.skeleton-grid
-  display: grid
-  gap: 1.5rem
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr))
-
-.skeleton-card
+.skeleton-row
   border-radius: 8px
+  margin: 0 auto 0.75rem
+  max-width: 720px
 
 .empty-state,
 .initial-state
@@ -368,59 +325,6 @@ function submitAmazonUrl() {
     color: #6b6b8d
     font-size: 0.95rem
     margin: 0
-
-.results-grid
-  display: grid
-  gap: 1.5rem
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr))
-
-  @media (min-width: 768px)
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr))
-
-.book-card
-  cursor: pointer
-  transition: transform 0.2s ease
-
-  &:hover
-    transform: translateY(-4px)
-
-    .book-cover
-      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15)
-
-.book-cover
-  background: #f0f0f0
-  border-radius: 8px
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1)
-  overflow: hidden
-  transition: box-shadow 0.2s ease
-  aspect-ratio: 2 / 3
-
-  :deep(.book-placeholder)
-    width: 100%
-    height: 100%
-
-.book-info
-  padding: 0.75rem 0
-
-.book-title
-  -webkit-box-orient: vertical
-  -webkit-line-clamp: 2
-  color: #1a1a2e
-  display: -webkit-box
-  font-size: 0.9rem
-  font-weight: 600
-  line-height: 1.3
-  margin: 0 0 0.25rem
-  overflow: hidden
-
-.book-author
-  -webkit-box-orient: vertical
-  -webkit-line-clamp: 1
-  color: #6b6b8d
-  display: -webkit-box
-  font-size: 0.8rem
-  margin: 0
-  overflow: hidden
 
 .add-own-book-section
   margin-top: 2rem

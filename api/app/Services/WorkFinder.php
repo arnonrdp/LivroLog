@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Book;
-use App\Models\Work;
 
 /**
  * Finds the work of a book among those of the catalogue. In doubt there is none: two works that are one
@@ -23,25 +22,7 @@ class WorkFinder
             return null;
         }
 
-        $matches = [];
-
-        foreach (Book::where('title', 'like', "%{$word}%")->whereNotNull('work_id')->where('id', '!=', (string) $book->id)->get(['id', 'title', 'subtitle', 'authors', 'categories', 'isbn', 'work_id']) as $other) {
-            $extra = BookMatcher::sameWork($book, $other);
-
-            if ($extra !== null) {
-                $matches[] = ['work' => $other->work_id, 'extra' => $extra];
-            }
-        }
-
-        // "Duna" could be "Duna: Messias" or "Duna: Herdeiras"
-        $extras = array_unique(array_filter(array_column($matches, 'extra')));
-        $works = array_unique(array_column($matches, 'work'));
-
-        return count($works) === 1 && count($extras) < 2 ? reset($works) : null;
-    }
-
-    public function findOrCreate(Book $book): int
-    {
-        return $this->find($book) ?? Work::create()->id;
+        return BookMatcher::workOf($book, Book::where('title', 'like', "%{$word}%")->whereNotNull('work_id')->where('id', '!=', (string) $book->id)
+            ->get(['id', 'title', 'subtitle', 'authors', 'categories', 'isbn', 'work_id']));
     }
 }

@@ -1,3 +1,14 @@
+import type { BookFormat } from './Book'
+
+export interface ReviewEdition {
+  id: string
+  format?: BookFormat | null
+  publisher?: string | null
+  thumbnail?: string | null
+  title: string
+  year?: string | null
+}
+
 export interface Review {
   id: string
   user_id: string
@@ -10,6 +21,7 @@ export interface Review {
   helpful_count: number
   created_at: string
   updated_at: string
+  edition?: ReviewEdition
   user?: {
     id: string
     display_name: string

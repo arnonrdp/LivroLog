@@ -347,7 +347,7 @@ class SocialMediaCrawlerMiddleware
             : "Rated {$average} out of 5 by {$count} ".($count === 1 ? 'reader' : 'readers');
 
         $items = '';
-        foreach ($book->publicReviews()->with('user')->latest()->limit(5)->get() as $review) {
+        foreach ($book->workReviews(onlyPublic: true)->take(5) as $review) {
             $body = trim(strip_tags((string) $review->content));
             if ($body === '') {
                 continue;
