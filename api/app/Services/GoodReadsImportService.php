@@ -27,7 +27,7 @@ class GoodReadsImportService
 
     private bool $waitsForQuota = true;
 
-    public function __construct(private AmazonProviderFactory $amazon, private GoogleBooksProvider $google, private BrazilianEditionFinder $brazilian) {}
+    public function __construct(private AmazonProviderFactory $amazon, private GoogleBooksProvider $google, private BrazilianEditionFinder $brazilian, private BookCompleter $completer) {}
 
     /**
      * Import one CSV row. Never changes what is already on the shelf or in a review.
@@ -58,6 +58,10 @@ class GoodReadsImportService
             $alreadyOnShelf = $user->books()->where('books.id', $book->id)->exists();
 
             if (! $alreadyOnShelf) {
+                if (! $book->wasRecentlyCreated) {
+                    $this->completer->complete($book, import: true);
+                }
+
                 $readAt = $this->parseDate($row['Date Read'] ?? '');
 
                 $user->books()->attach($book->id, [

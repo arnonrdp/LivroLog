@@ -6,6 +6,7 @@ use App\Events\BookCreated;
 use App\Services\AmazonEnrichmentService;
 use App\Services\AmazonLinkEnrichmentService;
 use App\Services\AmazonScraperService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -95,6 +96,11 @@ class Book extends Model
         'info_quality',
         'enriched_at',
         'edition',
+        'source',
+        'source_id',
+        'source_work_id',
+        'loaded_at',
+        'batch',
     ];
 
     protected $casts = [
@@ -103,6 +109,7 @@ class Book extends Model
         'published_date' => 'date',
         'enriched_at' => 'datetime',
         'asin_processed_at' => 'datetime',
+        'loaded_at' => 'datetime',
         'height' => self::DECIMAL_PRECISION,
         'width' => self::DECIMAL_PRECISION,
         'thickness' => self::DECIMAL_PRECISION,
@@ -181,6 +188,14 @@ class Book extends Model
             ->using(UserBook::class)
             ->withPivot('added_at', 'read_at', 'is_private', 'reading_status')
             ->withTimestamps();
+    }
+
+    /**
+     * Without the books loaded in bulk that no reader has used yet, which would pass for activity of the site.
+     */
+    public function scopeInUse(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query->whereNull('batch')->orHas('users')->orHas('reviews'));
     }
 
     /**

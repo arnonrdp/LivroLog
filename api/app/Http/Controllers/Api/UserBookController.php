@@ -9,6 +9,7 @@ use App\Models\Review;
 use App\Models\User;
 use App\Services\AmazonEnrichmentService;
 use App\Services\AmazonLinkEnrichmentService;
+use App\Services\BookCompleter;
 use App\Services\HybridBookSearchService;
 use App\Services\UnifiedBookEnrichmentService;
 use Carbon\Carbon;
@@ -724,6 +725,8 @@ class UserBookController extends Controller
                 'message' => 'Book is already in your library',
             ], 200);
         }
+
+        app(BookCompleter::class)->complete($book);
 
         $needsEnrichment = $this->shouldEnrichBook($book);
 

@@ -138,6 +138,8 @@ class AdminController extends Controller
                     ->orWhere('google_id', 'like', "%{$filter}%")
                     ->orWhere('amazon_asin', 'like', "%{$filter}%");
             });
+        } else {
+            $query->inUse();
         }
 
         // Sorting

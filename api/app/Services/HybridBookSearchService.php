@@ -13,12 +13,16 @@ class HybridBookSearchService
 
     private AmazonLinkEnrichmentService $amazonEnrichmentService;
 
+    private BookCompleter $completer;
+
     public function __construct(
         MultiSourceBookSearchService $multiSourceService,
-        AmazonLinkEnrichmentService $amazonEnrichmentService
+        AmazonLinkEnrichmentService $amazonEnrichmentService,
+        BookCompleter $completer
     ) {
         $this->multiSourceService = $multiSourceService;
         $this->amazonEnrichmentService = $amazonEnrichmentService;
+        $this->completer = $completer;
     }
 
     /**
@@ -41,6 +45,7 @@ class HybridBookSearchService
         // Step 2: Search external APIs
         $externalResults = $this->multiSourceService->search($query, $options);
         $externalBooks = $externalResults['data'] ?? [];
+        $localBooks = $this->fillGaps($localBooks, $externalBooks);
 
         // Step 3: Remove duplicates and put the book that was asked for first
         $combinedBooks = BookMatcher::rank($this->mergeAndDeduplicateResults($localBooks, $externalBooks), $query);
@@ -121,6 +126,30 @@ class HybridBookSearchService
         ', [$query, "{$query}%", "%{$query}%"]);
 
         return $searchQuery->limit($limit * 2)->get()->toArray(); // Get more to allow for deduplication
+    }
+
+    /**
+     * Books of ours without a cover or a synopsis take them, for good, from the same book found outside
+     */
+    private function fillGaps(array $localBooks, array $externalBooks): array
+    {
+        $incomplete = array_filter($localBooks, fn (array $book) => BookCompleter::isIncomplete($book));
+
+        if (! $incomplete || ! $externalBooks) {
+            return $localBooks;
+        }
+
+        $books = Book::findMany(array_column($incomplete, 'id'))->keyBy('id');
+
+        foreach ($incomplete as $i => $local) {
+            if ($book = $books[$local['id']] ?? null) {
+                $this->completer->fill($book, $externalBooks);
+                $book->save();
+                $localBooks[$i] = [...$local, 'thumbnail' => $book->thumbnail, 'description' => $book->description];
+            }
+        }
+
+        return $localBooks;
     }
 
     /**

@@ -206,6 +206,10 @@
       </div>
       <div class="footer-bottom">
         <p class="affiliate-disclosure">{{ $t('affiliate-disclosure') }}</p>
+        <p>
+          {{ $t('landing.footer-open-library') }}
+          <a href="https://openlibrary.org" rel="noopener" target="_blank">Open Library</a>
+        </p>
         <p>&copy; {{ new Date().getFullYear() }} LivroLog. {{ $t('landing.footer-rights') }}</p>
       </div>
     </footer>
@@ -599,6 +603,8 @@ $gold: #C9A962
   border-top: 1px solid rgba(255, 255, 255, 0.1)
   padding-top: 1.5rem
   text-align: center
+  a
+    color: inherit
   p
     color: rgba(255, 255, 255, 0.5)
     font-size: 0.85rem

@@ -132,7 +132,7 @@ class BookController extends Controller
         }
 
         // Default behavior - global catalog with sorting
-        $query = Book::query();
+        $query = Book::inUse();
 
         // Handle sorting
         $sortBy = $request->get('sort_by', 'recent');

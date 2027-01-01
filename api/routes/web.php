@@ -84,13 +84,13 @@ $sitemapPageSize = 10000;
 Route::get('/sitemap.xml', function () use ($sitemapPageSize) {
     $xml = Cache::remember('sitemap.index', 3600, function () use ($sitemapPageSize) {
         $frontend = rtrim(config('app.frontend_url'), '/');
-        $pages = max(1, (int) ceil(Book::count() / $sitemapPageSize));
+        $pages = max(1, (int) ceil(Book::inUse()->count() / $sitemapPageSize));
 
         $entries = '';
         for ($page = 1; $page <= $pages; $page++) {
             // max(updated_at) over just this page's slice, so a child is only re-fetched when
             // one of its own books changed
-            $slice = Book::query()->select('updated_at')->orderBy('id')
+            $slice = Book::inUse()->select('updated_at')->orderBy('id')
                 ->skip(($page - 1) * $sitemapPageSize)->take($sitemapPageSize);
             $lastmod = DB::query()->fromSub($slice, 'slice')->max('updated_at');
 
@@ -114,7 +114,7 @@ Route::get('/sitemap-{page}.xml', function (int $page) use ($sitemapPageSize) {
     $xml = Cache::remember("sitemap.page.{$page}", 3600, function () use ($page, $sitemapPageSize) {
         $frontend = rtrim(config('app.frontend_url'), '/');
 
-        $books = Book::query()->select('id', 'updated_at')->orderBy('id')
+        $books = Book::inUse()->select('id', 'updated_at')->orderBy('id')
             ->skip(($page - 1) * $sitemapPageSize)->take($sitemapPageSize)->get();
 
         if ($books->isEmpty()) {
