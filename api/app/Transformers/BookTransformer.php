@@ -49,6 +49,11 @@ class BookTransformer
     ];
 
     /**
+     * What the search needs to rank, to group and to tell one edition from another
+     */
+    public const INTERNAL_FIELDS = ['language', 'subtitle', 'categories', 'publisher', 'published_date'];
+
+    /**
      * Transform a book or array of books based on requested fields
      *
      * @param  mixed  $data  Single book or array of books
@@ -83,7 +88,7 @@ class BookTransformer
         }
 
         // Internal: the search ranks and groups by these, which are not in the basic response
-        $fields = array_merge($fields, array_intersect(['language', 'subtitle', 'categories'], $includes));
+        $fields = array_merge($fields, array_intersect(self::INTERNAL_FIELDS, $includes));
 
         $result = [];
 

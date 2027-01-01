@@ -4,6 +4,7 @@ namespace App\Services\Providers;
 
 use App\Contracts\BookSearchProvider;
 use App\Models\Book;
+use App\Services\BookMatcher;
 use App\Services\GoogleBooksQuota;
 use Illuminate\Support\Facades\Http;
 
@@ -185,11 +186,14 @@ class GoogleBooksProvider implements BookSearchProvider
             'published_date' => $volumeInfo['publishedDate'] ?? null,
             'page_count' => $volumeInfo['pageCount'] ?? null,
             'language' => $volumeInfo['language'] ?? null,
+            'format' => BookMatcher::formatInTitle($volumeInfo['title'].': '.($volumeInfo['subtitle'] ?? '')),
             'categories' => $volumeInfo['categories'] ?? null,
             'maturity_rating' => $volumeInfo['maturityRating'] ?? null,
             'preview_link' => $volumeInfo['previewLink'] ?? null,
             'info_link' => $volumeInfo['infoLink'] ?? null,
         ];
+
+        $bookData['language'] = BookMatcher::languageOf($bookData);
 
         if ($existingBook) {
             $bookData['id'] = $existingBook->id;

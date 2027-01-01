@@ -184,7 +184,7 @@ class UnifiedBookEnrichmentService
     {
         try {
             // First, check if book already exists with this ISBN
-            $existingBook = Book::where('isbn', $isbn)->first();
+            $existingBook = Book::withIsbn($isbn)->first();
             if ($existingBook) {
                 return [
                     'success' => true,

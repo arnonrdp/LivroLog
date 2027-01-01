@@ -14,6 +14,7 @@ use Amazon\ProductAdvertisingAPI\v1\com\amazon\paapi5\v1\SearchItemsResource;
 use Amazon\ProductAdvertisingAPI\v1\Configuration;
 use App\Contracts\BookSearchProvider;
 use App\Models\Book;
+use App\Services\BookMatcher;
 use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -509,7 +510,7 @@ class AmazonBooksProvider implements BookSearchProvider
         // Check if book already exists
         $existingBook = null;
         if ($isbn) {
-            $existingBook = Book::where('isbn', $isbn)->first();
+            $existingBook = Book::withIsbn($isbn)->first();
         }
         if (! $existingBook && $asin) {
             $existingBook = Book::where('amazon_asin', $asin)->first();
@@ -550,6 +551,7 @@ class AmazonBooksProvider implements BookSearchProvider
             'published_date' => $this->extractPublishedDate($itemInfo),
             'page_count' => $this->extractPageCount($itemInfo),
             'language' => $this->extractLanguage($itemInfo),
+            'format' => BookMatcher::formatInTitle($title) ?? BookMatcher::formatOfBinding($itemInfo->getClassifications()?->getBinding()?->getDisplayValue()),
             'categories' => $allCategories,
             'maturity_rating' => $this->extractMaturityRating($itemInfo),
             'preview_link' => null, // Amazon doesn't provide preview links via PA-API
@@ -557,6 +559,8 @@ class AmazonBooksProvider implements BookSearchProvider
             'amazon_rating' => $amazonRating['rating'],
             'amazon_rating_count' => $amazonRating['count'],
         ];
+
+        $bookData['language'] = BookMatcher::languageOf($bookData);
 
         if ($existingBook) {
             $bookData['id'] = $existingBook->id;

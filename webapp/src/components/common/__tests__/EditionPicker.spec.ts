@@ -82,6 +82,14 @@ describe('EditionPicker', () => {
     expect(all('filter-pocket')[0]!.getAttribute('aria-disabled')).toBe('true')
   })
 
+  it('hides the filters when no edition has a format', async () => {
+    api.get.mockResolvedValue({ data: { default_book_id: 'B-GUESS', editions: [editions[2]] } })
+    await open(editions[2]!)
+
+    expect(all('edition')).toHaveLength(1)
+    expect(all('filter-all')).toHaveLength(0)
+  })
+
   it('changes the edition on the shelf without asking', async () => {
     await open(editions[0]!, [editions[0]!])
     await click(all('edition')[1])

@@ -249,6 +249,63 @@ class BookMatcher
     }
 
     /**
+     * The language of a book as a code. Google calls "en" some Brazilian books that are in Portuguese. Their synopsis is
+     * not enough to tell, since books in English published in Brazil have it in Portuguese too: the title has to agree.
+     */
+    public static function languageOf(mixed $book): ?string
+    {
+        $label = self::languageCode($book['language'] ?? null);
+
+        return ! self::isPortuguese($label) && self::isBrazilian($book)
+            && self::textLanguage($book['description'] ?? null) === 'pt' && self::isTitleInPortuguese((string) ($book['title'] ?? '')) ? 'pt-BR' : $label;
+    }
+
+    // ponytail: "Verity" says nothing and keeps the label; a list of names would be needed to know better
+    private static function isTitleInPortuguese(string $title): bool
+    {
+        $title = Str::lower(preg_replace('/\([^)]*\)/u', ' ', $title));
+
+        return ! preg_match('/\b(the|of|and|to|in|is|with|for|from|my|you|it|el|la|los|las|y|del|en|una|con|le|les|et|du|il|di)\b/u', $title)
+            && preg_match('/[ãõçáâêíóôú]|\b(o|os|um|uma|de|da|dos|das|em|na|e|que|com|para|por|seu|sua|ao)\b|(eia|inho|inha|dade|eiro|eira|agem)\b/u', $title);
+    }
+
+    /**
+     * The format that the title itself tells: "(Capa Dura)", "Edição de bolso", "Pocket". In "Oráculo de Bolso" and
+     * in "A Pocket Full of Rye" it is not about the format.
+     */
+    public static function formatInTitle(?string $title): ?string
+    {
+        foreach (preg_split('/[()\[\]:|]|\s[-–—]\s/u', (string) $title) as $part) {
+            $part = self::normalize($part);
+
+            if (preg_match('/\bcapa dura\b/', $part)) {
+                return 'hardcover';
+            }
+
+            if (preg_match('/\b(edicao|ed|livro|colecao|versao|formato) (de )?(bolso|pocket)\b|\bpocket edition\b|\bl pm pocket\b|^(de )?bolso$|^pocket$/', $part)) {
+                return 'pocket';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Amazon's name of a binding as one of our formats
+     */
+    public static function formatOfBinding(?string $binding): ?string
+    {
+        return match (true) {
+            (bool) preg_match('/mass market|bolso|pocket/i', (string) $binding) => 'pocket',
+            (bool) preg_match('/hardcover|library binding|capa dura/i', (string) $binding) => 'hardcover',
+            (bool) preg_match('/paperback|capa (comum|mole)|brochura/i', (string) $binding) => 'paperback',
+            (bool) preg_match('/kindle|e-?book/i', (string) $binding) => 'ebook',
+            (bool) preg_match('/audio/i', (string) $binding) => 'audiobook',
+            default => null,
+        };
+    }
+
+    /**
      * Whether a text may go with a book in that language. Google has English synopses in records that it calls "pt-BR",
      * so the text itself decides, and the label only when the text is too short to tell.
      */
@@ -491,9 +548,15 @@ class BookMatcher
         return (bool) array_intersect($words($title), $words($book['title'] ?? ''));
     }
 
-    private static function isbnsOf(mixed $book): array
+    /**
+     * @return string[] With 13 digits. Without an ISBN the ASIN tells it: for a printed book it is the ISBN-10. Not for a
+     *                  book from Google, whose ASIN was looked up by title and may be of another edition.
+     */
+    public static function isbnsOf(mixed $book): array
     {
-        return array_filter(array_map(self::isbn13(...), [$book['isbn'] ?? null, $book['isbn_13'] ?? null, $book['isbn_10'] ?? null]));
+        $isbns = array_filter(array_map(self::isbn13(...), [$book['isbn'] ?? null, $book['isbn_13'] ?? null, $book['isbn_10'] ?? null]));
+
+        return $isbns || ! empty($book['google_id']) ? $isbns : array_filter([self::isbn13($book['amazon_asin'] ?? null)]);
     }
 
     /**

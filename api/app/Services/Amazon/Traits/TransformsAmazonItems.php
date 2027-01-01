@@ -3,6 +3,7 @@
 namespace App\Services\Amazon\Traits;
 
 use App\Models\Book;
+use App\Services\BookMatcher;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -44,7 +45,7 @@ trait TransformsAmazonItems
         // Check for existing book
         $existingBook = null;
         if ($isbn) {
-            $existingBook = Book::where('isbn', $isbn)->first();
+            $existingBook = Book::withIsbn($isbn)->first();
         }
         if (! $existingBook && $asin) {
             $existingBook = Book::where('amazon_asin', $asin)->first();
@@ -82,6 +83,7 @@ trait TransformsAmazonItems
             'published_date' => $this->extractPublishedDateFromArray($itemInfo),
             'page_count' => $this->extractPageCountFromArray($itemInfo),
             'language' => $this->extractLanguageFromArray($itemInfo),
+            'format' => BookMatcher::formatInTitle($title) ?? BookMatcher::formatOfBinding($itemInfo['Classifications']['Binding']['DisplayValue'] ?? null),
             'categories' => $allCategories,
             'maturity_rating' => $this->extractMaturityRatingFromArray($itemInfo),
             'preview_link' => null,
@@ -89,6 +91,8 @@ trait TransformsAmazonItems
             'amazon_rating' => $amazonRating['rating'],
             'amazon_rating_count' => $amazonRating['count'],
         ];
+
+        $bookData['language'] = BookMatcher::languageOf($bookData);
 
         if ($existingBook) {
             $bookData['id'] = $existingBook->id;

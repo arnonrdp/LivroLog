@@ -6,6 +6,7 @@ use App\Events\BookCreated;
 use App\Services\AmazonEnrichmentService;
 use App\Services\AmazonLinkEnrichmentService;
 use App\Services\AmazonScraperService;
+use App\Services\BookMatcher;
 use App\Services\WorkFinder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -133,6 +134,19 @@ class Book extends Model
         });
 
         static::saving(function ($model) {
+            // Who adds a printed book from Amazon may only know its ASIN, which is its ISBN-10
+            if (! $model->exists && ! $model->isbn && ($isbn = BookMatcher::isbnsOf($model)[0] ?? null) && static::withIsbn($isbn)->doesntExist()) {
+                $model->isbn = $isbn;
+            }
+
+            // Every source writes these, and no source is always right about them
+            if ($model->language && $model->isDirty(['language', 'title', 'description', 'isbn'])) {
+                $model->language = BookMatcher::languageOf($model);
+            }
+            if (! $model->format && $model->isDirty(['title', 'subtitle'])) {
+                $model->format = BookMatcher::formatInTitle("{$model->title}: {$model->subtitle}");
+            }
+
             // A book that is alone looks for its work again once it is known by its real title or author
             if (! $model->work_id || ($model->exists && $model->isDirty(['title', 'authors']) && static::where('work_id', $model->work_id)->count() === 1)) {
                 $model->work_id = app(WorkFinder::class)->find($model) ?? $model->work_id ?? Work::create()->id;
@@ -205,6 +219,32 @@ class Book extends Model
     public function editions(): Collection
     {
         return once(fn () => $this->work_id ? Work::sortEditions(static::where('work_id', $this->work_id)->withReadersCount()->get()) : new Collection([$this]));
+    }
+
+    /**
+     * The edition with an ISBN, in either form, or the one without an ISBN whose ASIN is its ISBN-10 (see BookMatcher::isbnsOf)
+     */
+    public function scopeWithIsbn(Builder $query, ?string $isbn): void
+    {
+        $forms = BookMatcher::isbnForms($isbn) ?: array_filter([$isbn]);
+
+        $query->where(fn (Builder $query) => $query->whereIn('isbn', $forms)
+            ->orWhere(fn (Builder $query) => $query->whereIn('amazon_asin', $forms)->whereNull('isbn')->whereNull('google_id')))
+            ->orderByRaw('isbn is null');
+    }
+
+    /**
+     * "2011", "2011-05" or a whole date, which the sources mix, as a whole date
+     */
+    public static function publishedDate(?string $date): ?string
+    {
+        if (! preg_match('/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/', (string) $date, $m)) {
+            return null;
+        }
+
+        [$year, $month, $day] = [(int) $m[1], (int) ($m[2] ?? 1), (int) ($m[3] ?? 1)];
+
+        return $year >= 1000 && $year <= now()->year + 1 && checkdate($month, $day, $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
     }
 
     public function scopeWithReadersCount(Builder $query): void

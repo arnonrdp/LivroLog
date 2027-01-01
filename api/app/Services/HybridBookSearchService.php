@@ -10,8 +10,6 @@ use Illuminate\Support\Arr;
 
 class HybridBookSearchService
 {
-    private const INTERNAL = ['language', 'subtitle', 'categories'];
-
     private MultiSourceBookSearchService $multiSourceService;
 
     private AmazonLinkEnrichmentService $amazonEnrichmentService;
@@ -43,7 +41,7 @@ class HybridBookSearchService
 
         // Step 1: Search local database
         $localResults = $this->searchLocalDatabase($query, $maxResults);
-        $localBooks = $transformer->transform($localResults, [...$includes, ...self::INTERNAL]);
+        $localBooks = $transformer->transform($localResults, [...$includes, ...BookTransformer::INTERNAL_FIELDS]);
 
         // Step 2: Search external APIs
         $externalResults = $this->multiSourceService->search($query, $options);
@@ -54,7 +52,7 @@ class HybridBookSearchService
         $combinedBooks = BookMatcher::rank($this->mergeAndDeduplicateResults($localBooks, $externalBooks), $query);
 
         if ($edition = $this->brazilianEdition($combinedBooks[0] ?? null, $query)) {
-            $edition = $transformer->transform([$edition], [...$includes, ...self::INTERNAL]);
+            $edition = $transformer->transform([$edition], [...$includes, ...BookTransformer::INTERNAL_FIELDS]);
             $combinedBooks = BookMatcher::rank($this->mergeAndDeduplicateResults($localBooks, [...$edition, ...$externalBooks]), $query);
         }
 
@@ -63,7 +61,8 @@ class HybridBookSearchService
         $finalBooks = array_slice($this->groupByWork($combinedBooks, $query, $includes), 0, $effectiveLimit);
 
         if (! in_array('details', $includes)) {
-            $finalBooks = array_map(fn (array $book) => Arr::except($book, 'language'), $finalBooks);
+            // One that only the APIs know is shown among its editions, and nobody can ask for its details later
+            $finalBooks = array_map(fn (array $book) => empty($book['id']) ? $book : Arr::except($book, BookTransformer::INTERNAL_FIELDS), $finalBooks);
         }
 
         // Step 5: Enrich with Amazon purchase links
@@ -109,7 +108,7 @@ class HybridBookSearchService
                 $shown = $brazilian;
             } elseif (! $exact && $ours->isNotEmpty()) {
                 $shown = collect($found)->firstWhere('id', $ours[0]->id)
-                    ?? [...(new BookTransformer)->transform($ours[0]->toArray(), [...$includes, ...self::INTERNAL]), 'source' => 'local'];
+                    ?? [...(new BookTransformer)->transform($ours[0]->toArray(), [...$includes, ...BookTransformer::INTERNAL_FIELDS]), 'source' => 'local'];
             }
 
             $others = array_values(array_filter($found, fn (array $book) => $book !== $shown && empty($book['id']) && ! empty($book['thumbnail']) && ! empty($book['isbn'])));
@@ -158,7 +157,7 @@ class HybridBookSearchService
                 ->orWhere('google_id', 'LIKE', "%{$query}%")
               // Search in JSON industry_identifiers
                 ->orWhereJsonContains('industry_identifiers', $query)
-                ->orWhereIn('isbn', BookMatcher::isbnForms($query));
+                ->orWhereIn('id', BookMatcher::isbn13($query) ? Book::withIsbn($query)->pluck('id') : []);
 
             // "Torto arado Itamar": each word in the title or in the author
             preg_match_all('/[\p{L}\p{N}]{3,}/u', $query, $words);
@@ -189,7 +188,7 @@ class HybridBookSearchService
      */
     private function fillGaps(array $localBooks, array $externalBooks): array
     {
-        $incomplete = array_filter($localBooks, fn (array $book) => BookCompleter::isIncomplete($book));
+        $incomplete = array_filter($localBooks, fn (array $book) => BookCompleter::isIncomplete($book) || blank($book['publisher'] ?? null) || blank($book['published_date'] ?? null));
 
         if (! $incomplete || ! $externalBooks) {
             return $localBooks;
@@ -201,7 +200,7 @@ class HybridBookSearchService
             if ($book = $books[$local['id']] ?? null) {
                 $this->completer->fill($book, $externalBooks);
                 $book->save();
-                $localBooks[$i] = [...$local, 'thumbnail' => $book->thumbnail, 'description' => $book->description];
+                $localBooks[$i] = [...$local, 'thumbnail' => $book->thumbnail, 'description' => $book->description, 'publisher' => $book->publisher, 'published_date' => $book->published_date?->toJSON()];
             }
         }
 
@@ -238,11 +237,10 @@ class HybridBookSearchService
      */
     private function bookIdentifiers(array $book): array
     {
-        $isbn = BookMatcher::isbn13($book['isbn'] ?? null);
-        $identifiers = array_filter([
-            ! empty($book['google_id']) ? 'google:'.$book['google_id'] : null,
-            $isbn ? 'isbn:'.$isbn : null,
-        ]);
+        $identifiers = [
+            ...! empty($book['google_id']) ? ['google:'.$book['google_id']] : [],
+            ...array_map(fn (string $isbn) => "isbn:$isbn", array_unique(BookMatcher::isbnsOf($book))),
+        ];
 
         return $identifiers ?: ['title_author:'.BookMatcher::normalize($book['title'] ?? '').'|'.BookMatcher::normalize($book['authors'] ?? '')];
     }

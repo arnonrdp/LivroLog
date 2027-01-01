@@ -66,7 +66,7 @@ class MultiSourceBookSearchService
                 ];
 
                 if ($amazonResult['success'] && ! empty($amazonResult['books'])) {
-                    $transformedBooks = $transformer->transform($amazonResult['books'], [...$includes, 'language']);
+                    $transformedBooks = $transformer->transform($amazonResult['books'], [...$includes, ...BookTransformer::INTERNAL_FIELDS]);
 
                     $allBooks = array_merge($allBooks, $transformedBooks);
 
@@ -111,7 +111,7 @@ class MultiSourceBookSearchService
                 ];
 
                 if ($googleResult['success'] && ! empty($googleResult['books'])) {
-                    $transformedBooks = $transformer->transform($googleResult['books'], [...$includes, 'language']);
+                    $transformedBooks = $transformer->transform($googleResult['books'], [...$includes, ...BookTransformer::INTERNAL_FIELDS]);
 
                     // Filter out books with ISBNs we already have from Amazon
                     foreach ($transformedBooks as $book) {
@@ -326,8 +326,8 @@ class MultiSourceBookSearchService
         $normalized = $this->normalizeQuery($query);
         $optionsHash = hash('sha256', serialize($options));
 
-        // v2: results carry the language and come by relevance
-        return 'multi_search:v2:'.hash('sha256', $normalized.$optionsHash);
+        // v3: results carry the publisher, the year and the format
+        return 'multi_search:v3:'.hash('sha256', $normalized.$optionsHash);
     }
 
     /**

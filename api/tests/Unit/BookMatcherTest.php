@@ -61,6 +61,38 @@ class BookMatcherTest extends TestCase
         }
     }
 
+    public function test_format_in_the_title(): void
+    {
+        foreach ([
+            'O Pequeno Príncipe (Capa Dura): Capa Dura' => 'hardcover',
+            'Memórias Póstumas de Brás Cubas - Coleção de Bolso' => 'pocket',
+            'O conde de Monte Cristo: edição bolso de luxo' => 'pocket',
+            'Quem pensa enriquece - LIVRO DE BOLSO' => 'pocket',
+            'Dom Casmurro (Pocket)' => 'pocket',
+            'A Arte da Prudência: Oráculo de Bolso' => null,
+            'A Pocket Full of Rye' => null,
+            'O pequeno príncipe' => null,
+        ] as $title => $format) {
+            $this->assertSame($format, BookMatcher::formatInTitle($title), $title);
+        }
+
+        $this->assertSame(['paperback', 'hardcover', 'pocket', null], array_map(BookMatcher::formatOfBinding(...), ['Capa comum', 'Hardcover', 'Mass Market Paperback', null]));
+    }
+
+    public function test_language_of_a_brazilian_book(): void
+    {
+        $synopsis = 'O piloto cai no deserto e encontra um menino que veio de um planeta muito pequeno, com uma rosa e três vulcões para cuidar.';
+        $language = fn (string $title, string $label, string $isbn = '9786550971205') => BookMatcher::languageOf(['title' => $title, 'language' => $label, 'isbn' => $isbn, 'description' => $synopsis]);
+
+        foreach (['A Odisseia', 'O pequeno príncipe', 'A maldição do verdadeiro amor (Sucesso no TikTok)', 'A preguiça veloz'] as $title) {
+            $this->assertSame('pt-BR', $language($title, 'en'), $title);
+        }
+        $this->assertSame('en', $language('The Little Prince', 'English'));
+        $this->assertSame('es', $language('La casa de los espíritus', 'es'));
+        $this->assertSame('en', $language('Verity', 'en'));
+        $this->assertSame('en', $language('O pequeno príncipe', 'en', '9781649374080'));
+    }
+
     public function test_best_match(): void
     {
         // How Google has the second volume

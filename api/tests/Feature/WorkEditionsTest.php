@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\MultiSourceBookSearchService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -100,6 +101,71 @@ class WorkEditionsTest extends TestCase
         $this->outsideBooks([['google_id' => 'g1', 'title' => 'Outro livro', 'authors' => 'Alguém', 'isbn' => '9788532530783']]);
 
         $this->getJson('/books/isbn/8532530788')->assertOk()->assertJson(['id' => null, 'title' => 'Outro livro']);
+    }
+
+    /**
+     * "Harry Potter e a Pedra Filosofal" was added from Amazon by its ASIN, before we knew its ISBN
+     */
+    public function test_an_edition_without_an_isbn_is_found_by_the_asin_that_is_its_isbn(): void
+    {
+        $book = $this->edition('Harry Potter e a Pedra Filosofal', '9788532511010', ['authors' => 'J. K. Rowling', 'amazon_asin' => '8532511015', 'google_id' => null]);
+        DB::table('books')->where('id', $book->id)->update(['isbn' => null]);
+        // Its ASIN was looked up by title: it is of the edition by Companhia das Letras
+        $google = $this->edition('A Revolução dos Bichos', '9788582851203', ['authors' => 'George Orwell', 'amazon_asin' => '8582851200', 'google_id' => '51yKEQAAQBAJ']);
+        DB::table('books')->where('id', $google->id)->update(['isbn' => null]);
+        $outside = ['id' => null, 'title' => 'Harry Potter e a Pedra Filosofal', 'authors' => 'J. K. Rowling', 'isbn' => '9788532511010', 'language' => 'pt-BR', 'thumbnail' => 'https://books.google.com/x.jpg'];
+        $this->outsideBooks([$outside]);
+
+        $this->getJson('/books/isbn/8532511015')->assertOk()->assertJson(['id' => $book->id]);
+        $this->getJson('/books/isbn/978-85-325-1101-0')->assertOk()->assertJson(['id' => $book->id]);
+        $this->getJson('/books/isbn/9788582851203')->assertNotFound();
+
+        foreach (['9788532511010', 'Harry Potter e a Pedra Filosofal'] as $query) {
+            $found = $this->getJson('/books?search='.urlencode($query))->assertOk()->json('data');
+            $this->assertSame([$book->id], array_column($found, 'id'));
+            $this->assertEmpty($found[0]['other_editions'] ?? []);
+        }
+
+        $count = Book::count();
+        $this->postJson('/books', $outside)->assertOk()->assertJsonPath('book.id', $book->id);
+        $this->postJson('/user/books', $outside)->assertJsonPath('book.id', $book->id);
+        $this->assertSame($count, Book::count());
+    }
+
+    public function test_a_book_added_by_its_asin_gets_the_isbn_unless_it_is_taken(): void
+    {
+        $new = fn (array $data) => Book::create(['title' => 'Livro', 'authors' => 'Alguém', 'asin_status' => 'completed', ...$data])->isbn;
+
+        $this->assertSame('9788532511010', $new(['amazon_asin' => '8532511015']));
+        $this->assertNull($new(['amazon_asin' => '8532511015']));
+        $this->assertNull($new(['amazon_asin' => 'B0C1234567']));
+        $this->assertNull($new(['amazon_asin' => '8582851200', 'google_id' => '51yKEQAAQBAJ']));
+    }
+
+    public function test_the_editions_from_outside_tell_their_publisher_year_and_format(): void
+    {
+        Http::fake(['www.googleapis.com/*' => Http::response(['items' => [
+            ['id' => 'g1', 'volumeInfo' => ['title' => 'A empregada (Capa Dura)', 'authors' => ['Freida McFadden'], 'language' => 'pt-BR', 'publisher' => 'Outra Editora', 'publishedDate' => '2022-05',
+                'imageLinks' => ['thumbnail' => 'https://books.google.com/x.jpg'], 'industryIdentifiers' => [['type' => 'ISBN_13', 'identifier' => '9788532530783']]]],
+        ]])]);
+
+        $other = $this->getJson('/books?search='.urlencode('A empregada'))->assertOk()->json('data.0.other_editions.0');
+        $this->assertSame(['Outra Editora', '2022-05', 'hardcover'], [$other['publisher'], $other['published_date'], $other['format']]);
+
+        $id = $this->postJson('/user/books', ['google_id' => null, ...$other])->assertCreated()->json('book.id');
+        $book = Book::find($id);
+        $this->assertSame(['Outra Editora', '2022-05-01', 'hardcover'], [$book->publisher, $book->published_date->format('Y-m-d'), $book->format]);
+    }
+
+    public function test_a_brazilian_book_that_google_calls_english_is_kept_in_portuguese(): void
+    {
+        $synopsis = 'O piloto cai no deserto e encontra um menino que veio de um planeta muito pequeno, com uma rosa e três vulcões para cuidar.';
+        $save = fn (array $data) => Book::create(['authors' => 'Alguém', 'language' => 'en', 'description' => $synopsis, ...$data])->refresh()->language;
+
+        $this->assertSame('pt-BR', $save(['title' => 'O pequeno príncipe', 'isbn' => '9786550971205']));
+        // In English, published in Brazil for who learns it
+        $this->assertSame('en', $save(['title' => 'The Little Prince', 'isbn' => '9788532530783']));
+        $this->assertSame('en', $save(['title' => 'O pequeno príncipe', 'isbn' => '9781649374080']));
     }
 
     public function test_ratings_reviews_and_readers_are_of_the_work_and_each_person_counts_once(): void

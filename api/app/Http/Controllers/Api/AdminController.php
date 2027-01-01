@@ -254,7 +254,7 @@ class AdminController extends Controller
 
         // Check if ISBN already exists in another book
         if (! empty($amazonData['isbn'])) {
-            $existingBook = Book::where('isbn', $amazonData['isbn'])
+            $existingBook = Book::withIsbn($amazonData['isbn'])
                 ->where('id', '!=', $book->id)
                 ->first();
 
@@ -474,7 +474,7 @@ class AdminController extends Controller
 
         // Check if ISBN already exists
         if (! empty($amazonData['isbn'])) {
-            $existingBook = Book::where('isbn', $amazonData['isbn'])->first();
+            $existingBook = Book::withIsbn($amazonData['isbn'])->first();
             if ($existingBook) {
                 return response()->json([
                     'success' => false,

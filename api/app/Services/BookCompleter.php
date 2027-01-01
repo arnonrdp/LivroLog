@@ -7,7 +7,7 @@ use App\Services\Providers\GoogleBooksProvider;
 use Illuminate\Support\Arr;
 
 /**
- * Gives a book of the catalogue the cover and the synopsis it lacks. Never changes what it has.
+ * Gives a book of the catalogue the cover, the synopsis, the publisher and the year it lacks. Never changes what it has.
  */
 class BookCompleter
 {
@@ -47,7 +47,11 @@ class BookCompleter
     public function fill(Book $book, array $found): void
     {
         foreach ($found as $other) {
-            foreach (self::takeable($book, $other) as $field => $value) {
+            $edition = BookMatcher::sameIsbn($book, $other) && BookMatcher::plausible($other, (string) $book->title, $book->authors)
+                ? array_filter(['publisher' => mb_substr((string) ($other['publisher'] ?? ''), 0, 255), 'published_date' => Book::publishedDate($other['published_date'] ?? null)])
+                : [];
+
+            foreach ([...self::takeable($book, $other), ...$edition] as $field => $value) {
                 if (blank($book->$field)) {
                     $book->$field = $value;
                 }

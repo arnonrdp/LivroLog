@@ -349,7 +349,7 @@ class BookController extends Controller
     private function findExistingBook(?string $isbn, ?string $googleId, ?string $amazonAsin = null): ?Book
     {
         if ($isbn) {
-            $book = Book::whereIn('isbn', BookMatcher::isbnForms($isbn) ?: [$isbn])->first();
+            $book = Book::withIsbn($isbn)->first();
             if ($book) {
                 return $book;
             }
@@ -1108,7 +1108,7 @@ class BookController extends Controller
             return response()->json(['message' => 'Not an ISBN'], 422);
         }
 
-        if ($book = Book::whereIn('isbn', BookMatcher::isbnForms($isbn13))->first()) {
+        if ($book = Book::withIsbn($isbn13)->first()) {
             return response()->json([
                 ...(new BookTransformer)->transform($book, ['details']),
                 'editions_count' => $book->editions()->whereNotNull('thumbnail')->count(),

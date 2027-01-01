@@ -211,7 +211,7 @@ class GoodReadsImportService
 
     private function findInCatalogue(User $user, string $title, string $author, ?string $isbn, ?string $asin): ?Book
     {
-        $book = BookMatcher::best(Book::whereIn('isbn', BookMatcher::isbnForms($isbn))->get(), $title, $author, $isbn)
+        $book = BookMatcher::best($isbn ? Book::withIsbn($isbn)->get() : [], $title, $author, $isbn)
             ?? ($asin ? Book::where('amazon_asin', $asin)->get()->first(fn (Book $book) => BookMatcher::plausible($book, $title, $author)) : null);
 
         if ($book) {
@@ -318,7 +318,7 @@ class GoodReadsImportService
         $googleId = $found['google_id'] ?? null;
 
         // The API's title or ISBN often differs from the CSV's, so the book may be here after all
-        $book = Book::whereIn('isbn', BookMatcher::isbnForms($isbn))
+        $book = Book::withIsbn($isbn)
             ->when($asin, fn ($query) => $query->orWhere('amazon_asin', $asin))
             ->when($googleId, fn ($query) => $query->orWhere('google_id', $googleId))
             ->first();
@@ -342,7 +342,7 @@ class GoodReadsImportService
             'authors' => ($found['authors'] ?? null) ?: $author,
             'isbn' => $isbn,
             'google_id' => $googleId,
-            'published_date' => $this->publishedDate($found['published_date'] ?? null),
+            'published_date' => Book::publishedDate($found['published_date'] ?? null),
             'language' => BookMatcher::languageCode($found['language'] ?? null),
             'info_quality' => 'complete',
             'enriched_at' => now(),
@@ -360,7 +360,7 @@ class GoodReadsImportService
             'authors' => $author,
             'isbn' => $this->unusedIsbn($isbn),
             'publisher' => trim($row['Publisher'] ?? ''),
-            'published_date' => $this->publishedDate(trim($row['Year Published'] ?? '') ?: trim($row['Original Publication Year'] ?? '')),
+            'published_date' => Book::publishedDate(trim($row['Year Published'] ?? '') ?: trim($row['Original Publication Year'] ?? '')),
             'page_count' => $pages > 0 && $pages < 100000 ? $pages : null,
             ...($asin && Book::where('amazon_asin', $asin)->doesntExist() ? ['amazon_asin' => $asin, 'asin_status' => 'completed', 'asin_processed_at' => now()] : []),
         ]);
@@ -371,7 +371,7 @@ class GoodReadsImportService
      */
     private function unusedIsbn(?string $isbn): ?string
     {
-        return Book::whereIn('isbn', BookMatcher::isbnForms($isbn))->exists() ? null : $isbn;
+        return Book::withIsbn($isbn)->exists() ? null : $isbn;
     }
 
     private function createBook(array $data): Book
@@ -386,19 +386,5 @@ class GoodReadsImportService
         Log::info('Created book from an import', ['book_id' => $book->id, 'title' => $book->title, 'isbn' => $book->isbn]);
 
         return $book->refresh();
-    }
-
-    /**
-     * "2019", "2019-05" or a full date; a year alone is kept as January 1st, like in the rest of the catalogue
-     */
-    private function publishedDate(?string $date): ?string
-    {
-        if (! preg_match('/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/', (string) $date, $m)) {
-            return null;
-        }
-
-        [$year, $month, $day] = [(int) $m[1], (int) ($m[2] ?? 1), (int) ($m[3] ?? 1)];
-
-        return $year >= 1000 && $year <= now()->year + 1 && checkdate($month, $day, $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
     }
 }

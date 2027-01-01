@@ -206,6 +206,10 @@ class UserBookController extends Controller
             'thumbnail' => 'nullable|url|max:512',
             'description' => self::VALIDATION_NULLABLE_STRING,
             'publisher' => self::VALIDATION_NULLABLE_STRING.'|max:255',
+            'published_date' => self::VALIDATION_NULLABLE_STRING,
+            'language' => self::VALIDATION_NULLABLE_STRING,
+            'page_count' => 'nullable|integer|min:1',
+            'format' => ['nullable', Rule::in(Book::FORMATS)],
             'is_private' => 'boolean',
             'reading_status' => 'nullable|string|in:want_to_read,reading,read,abandoned,on_hold,re_reading',
         ]);
@@ -552,7 +556,7 @@ class UserBookController extends Controller
 
         // Try ISBN
         if ($isbn) {
-            $book = Book::whereIn('isbn', BookMatcher::isbnForms($isbn) ?: [$isbn])->first();
+            $book = Book::withIsbn($isbn)->first();
             if ($book) {
                 return $book;
             }
@@ -855,6 +859,10 @@ class UserBookController extends Controller
             'thumbnail' => $request->input('thumbnail'),
             'description' => $request->input('description'),
             'publisher' => $request->input('publisher'),
+            'published_date' => Book::publishedDate($request->input('published_date')),
+            'language' => BookMatcher::languageCode($request->input('language')),
+            'page_count' => $request->input('page_count'),
+            'format' => $request->input('format'),
             'info_quality' => 'basic',
         ];
 
@@ -947,7 +955,7 @@ class UserBookController extends Controller
         // Check if book already exists by ISBN or ASIN
         $existingBook = null;
         if (! empty($amazonData['isbn'])) {
-            $existingBook = Book::where('isbn', $amazonData['isbn'])->first();
+            $existingBook = Book::withIsbn($amazonData['isbn'])->first();
         }
         if (! $existingBook && $asinValue) {
             $existingBook = Book::where('amazon_asin', $asinValue)->first();

@@ -6,7 +6,7 @@
         <q-btn v-close-popup :aria-label="$t('close')" flat icon="close" round />
       </q-card-section>
 
-      <q-card-section v-if="!isbnOpen" class="filters row no-wrap q-gutter-x-sm q-pt-none q-pb-sm">
+      <q-card-section v-if="!isbnOpen && hasFormats" class="filters row no-wrap q-gutter-x-sm q-pt-none q-pb-sm">
         <q-btn
           v-for="option in filters"
           :key="option"
@@ -166,6 +166,7 @@ const isSearching = ref(false)
 
 const mine = computed(() => userBookStore.shelfEdition(props.book))
 const shown = computed(() => (filter.value === 'all' ? editions.value : editions.value.filter((edition) => edition.format === filter.value)))
+const hasFormats = computed(() => editions.value.some((edition) => filters.some((option) => option === edition.format)))
 const withoutFormat = computed(() => editions.value.filter((edition) => !edition.format).length)
 
 watch(showDialog, (open) => open && loadEditions(), { immediate: true })

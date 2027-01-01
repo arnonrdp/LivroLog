@@ -117,6 +117,10 @@ export const useUserBookStore = defineStore('userbook', {
         thumbnail?: string
         description?: string
         publisher?: string
+        published_date?: string
+        language?: string
+        format?: Book['format']
+        page_count?: number
         is_private?: boolean
         reading_status?: ReadingStatus
       } = {
@@ -153,6 +157,10 @@ export const useUserBookStore = defineStore('userbook', {
         if (book.thumbnail && book.thumbnail !== '') bookData.thumbnail = book.thumbnail
         if (book.description && book.description !== '') bookData.description = book.description
         if (book.publisher && book.publisher !== '') bookData.publisher = book.publisher
+        if (book.published_date) bookData.published_date = book.published_date
+        if (book.language) bookData.language = book.language
+        if (book.format) bookData.format = book.format
+        if (book.page_count) bookData.page_count = book.page_count
       }
 
       return await api

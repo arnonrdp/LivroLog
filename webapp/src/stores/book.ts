@@ -96,6 +96,8 @@ export const useBookStore = defineStore('book', {
         thumbnail: book.thumbnail,
         description: book.description,
         publisher: book.publisher,
+        published_date: book.published_date,
+        format: book.format,
         language: book.language,
         page_count: book.page_count,
         google_id: book.google_id,
