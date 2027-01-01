@@ -289,6 +289,7 @@
   "import-keeps-running": "Bu pencereyi kapatabilirsin. İçe aktarma devam eder; LivroLog'da olmayan kitaplar biraz daha uzun sürer.",
   "import-line-without-title": "Dosyanın {line}. satırı, başlıksız",
   "import-note": "Tekrarlanan kitaplar atlanacaktır. \nİçe aktarma işlemi kitaplığınızın boyutuna bağlı olarak birkaç dakika sürebilir. \nPuanlar ve incelemeler herkese açık olarak içe aktarılır.",
+  "import-paused": "{count} kitap kaldı. Bugünkü arama sınırına ulaşıldı; içe aktarma yarın kendiliğinden devam edecek. Bu sayfayı kapatabilirsin. | {count} kitap kaldı. Bugünkü arama sınırına ulaşıldı; içe aktarma yarın kendiliğinden devam edecek. Bu sayfayı kapatabilirsin.",
   "import-progress": "{total} kitaptan {processed} tanesi",
   "import-result": {
     "failed": "{count} kitap içe aktarılamadı | {count} kitap içe aktarılamadı",

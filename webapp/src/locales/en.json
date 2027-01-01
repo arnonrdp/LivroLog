@@ -288,6 +288,7 @@
   "import-keeps-running": "You can close this window. The import keeps running, and books new to LivroLog take a little longer.",
   "import-line-without-title": "Line {line} of the file, without a title",
   "import-note": "Duplicate books will be skipped. Import may take a few minutes depending on your library size. Ratings and reviews are imported as public.",
+  "import-paused": "{count} book left. Today's search limit has been reached, and the import will continue by itself tomorrow. You can close this page. | {count} books left. Today's search limit has been reached, and the import will continue by itself tomorrow. You can close this page.",
   "import-progress": "{processed} of {total} books",
   "import-result": {
     "failed": "{count} could not be imported | {count} could not be imported",

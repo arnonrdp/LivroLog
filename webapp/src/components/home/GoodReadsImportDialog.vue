@@ -62,8 +62,11 @@
           <div class="text-h6 q-mb-md">{{ $t('import-in-progress') }}</div>
           <q-linear-progress :aria-label="$t('import-in-progress')" color="primary" rounded size="12px" :value="current.processed / current.total" />
           <div class="q-mt-sm">{{ $t('import-progress', { processed: current.processed, total: current.total }) }}</div>
-          <p v-if="current.waiting > 0" class="q-mb-none q-mt-md text-body2">{{ $t('import-waiting', { count: current.waiting }) }}</p>
-          <p class="q-mt-md text-body2 text-grey-7">{{ $t('import-keeps-running') }}</p>
+          <p v-if="current.paused" class="q-mb-none q-mt-md text-body1">{{ $t('import-paused', current.waiting) }}</p>
+          <template v-else>
+            <p v-if="current.waiting > 0" class="q-mb-none q-mt-md text-body2">{{ $t('import-waiting', { count: current.waiting }) }}</p>
+            <p class="q-mt-md text-body2 text-grey-7">{{ $t('import-keeps-running') }}</p>
+          </template>
         </div>
 
         <!-- Import Results -->
