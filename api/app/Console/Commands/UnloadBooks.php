@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Book;
+use App\Models\Work;
 use Illuminate\Console\Command;
 
 class UnloadBooks extends Command
@@ -19,6 +20,10 @@ class UnloadBooks extends Command
 
         $total = $batch->count();
         $deleted = $this->option('write') ? $unused->delete() : $unused->count();
+
+        if ($this->option('write')) {
+            Work::whereDoesntHave('books')->delete();
+        }
 
         $this->info($deleted.($this->option('write') ? ' deleted' : ' would be deleted').', '.($total - $deleted).' kept');
 

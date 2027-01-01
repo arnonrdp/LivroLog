@@ -333,6 +333,88 @@ class BookMatcher
     }
 
     /**
+     * Whether two books are surely editions of the same work: '' if so, or the subtitle that only one of them has,
+     * which decides nothing when there are several. Null if they are not, or if there is any doubt.
+     */
+    public static function sameWork(mixed $a, mixed $b): ?string
+    {
+        // An adaptation is signed first by who adapted it
+        if (! self::sameFirstAuthor($a['authors'] ?? null, $b['authors'] ?? null)) {
+            return null;
+        }
+
+        // A volume of a comic seldom has its number in the title
+        if (preg_match('/Comics & Graphic|Quadrinhos/i', json_encode([$a['categories'] ?? null, $b['categories'] ?? null], JSON_UNESCAPED_SLASHES))) {
+            return null;
+        }
+
+        [$fullA, $fullB] = array_map(fn (mixed $book) => trim(($book['title'] ?? '').': '.($book['subtitle'] ?? ''), ': '), [$a, $b]);
+        $adapted = fn (string $title) => preg_match('/\b(concis|resumid|adaptad|adaptacao|infantil|juvenil|jovens|young readers)/', self::normalize($title));
+
+        $series = array_filter([self::volumeOf($fullA, true), self::volumeOf($fullB, true)]);
+
+        if ($adapted($fullA) !== $adapted($fullB) || count(array_unique($series)) > 1 || self::volumeOf($fullA, false) !== self::volumeOf($fullB, false)
+            || self::differentVolumes($fullA, $fullB) || self::differentVolumes($fullB, $fullA)) {
+            return null;
+        }
+
+        if (self::sameTitle($fullA, $b['title'] ?? '', $b['subtitle'] ?? '') || self::sameTitle($fullB, $a['title'] ?? '', $a['subtitle'] ?? '')) {
+            return '';
+        }
+
+        // "Edição de bolso" and "Edição comentada" are not the subtitles of two books
+        [[$mainA, $restA], [$mainB, $restB]] = [self::splitTitle($fullA), self::splitTitle($fullB)];
+
+        if ($mainA !== '' && $mainA === $mainB && self::isEditionNote($restA) && self::isEditionNote($restB) && ! self::isOtherWork($fullA, $fullB)) {
+            return '';
+        }
+
+        return self::extraWords($fullA, $b['title'] ?? '', $b['subtitle'] ?? '');
+    }
+
+    public static function mainTitle(string $title): string
+    {
+        return self::splitTitle($title)[0];
+    }
+
+    private static function sameFirstAuthor(?string $a, ?string $b): bool
+    {
+        $first = function (?string $authors) {
+            $parts = explode(',', (string) $authors);
+
+            // "Tolkien, J.R.R." is one person
+            return count(self::names($parts[0])) > 1 ? $parts[0] : implode(' ', array_slice($parts, 0, 2));
+        };
+
+        return self::sameAuthor($first($a), $first($b)) || self::sameAuthor($first($b), $first($a));
+    }
+
+    /**
+     * "Parts I & II", "vol. 2", "(Diário de um Banana 10)". The first one is the same as none.
+     */
+    private static function volumeOf(string $title, bool $ofSeries): string
+    {
+        $main = self::mainTitle($title);
+        $title = Str::lower(Str::ascii($title));
+
+        // In "Messias de Duna (Duna, #2)" the title already tells which one it is; in "Duna (Duna, #2)" it does not
+        $title = $ofSeries ? $title : preg_replace_callback('/\(([^)]*)\)/', function (array $note) use ($main) {
+            $series = self::normalize(preg_replace('/\b(parts?|partes?|vol(ume)?|tomo|livro|book)\b|\d/', '', $note[1]));
+
+            return $series === '' || str_contains($series, $main) ? $note[0] : '';
+        }, $title);
+
+        preg_match_all('/\b(?:parts?|partes?|vol(?:ume)?|tomo|livro|book|band)\b\.?\s*((?:[ivx]+|\d+)(?:\s*(?:&|e|and|-|a)\s*(?:[ivx]+|\d+)\b)*)(?![a-z])/', $title, $parts);
+        preg_match_all('/\([^)]*?\W#?(\d{1,2})\)/', $title, $series);
+        preg_match_all('/\b[ivx]+\b|\d+/', implode(' ', [...$parts[1], ...$series[1]]), $numbers);
+
+        $roman = array_flip(['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x']);
+        $numbers = implode(' ', array_unique(array_map(fn (string $number) => $roman[$number] ?? (int) $number, $numbers[0])));
+
+        return $numbers === '1' ? '' : $numbers;
+    }
+
+    /**
      * Main title and subtitle, both normalized.
      */
     private static function splitTitle(string $title): array

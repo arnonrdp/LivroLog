@@ -6,9 +6,11 @@ use App\Events\BookCreated;
 use App\Services\AmazonEnrichmentService;
 use App\Services\AmazonLinkEnrichmentService;
 use App\Services\AmazonScraperService;
+use App\Services\WorkFinder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 /**
@@ -127,6 +129,11 @@ class Book extends Model
         });
 
         static::saving(function ($model) {
+            // A book that is alone looks for its work again once it is known by its real title or author
+            if (! $model->work_id || ($model->exists && $model->isDirty(['title', 'authors']) && static::where('work_id', $model->work_id)->count() === 1)) {
+                $model->work_id = app(WorkFinder::class)->find($model) ?? $model->work_id ?? Work::create()->id;
+            }
+
             // The ASIN drives the affiliate link; derive it here so no creation path depends on the queue or Amazon's APIs
             if (! $model->amazon_asin && $model->isbn && $model->isDirty('isbn')) {
                 $asin = app(AmazonEnrichmentService::class)->resolveAsinFromIsbn($model->isbn);
@@ -146,6 +153,16 @@ class Book extends Model
             if ($model->thumbnail && $model->isDirty('thumbnail')) {
                 $model->thumbnail = app(AmazonScraperService::class)->removeWhitePadding($model->thumbnail);
             }
+        });
+
+        static::saved(function ($model) {
+            if ($model->wasChanged('work_id')) {
+                Work::whereKey($model->getOriginal('work_id'))->whereDoesntHave('books')->delete();
+            }
+        });
+
+        static::deleted(function ($model) {
+            Work::whereKey($model->work_id)->whereDoesntHave('books')->delete();
         });
 
         static::created(function ($model) {
@@ -169,6 +186,11 @@ class Book extends Model
         return $this->where('id', $value)
             ->orWhere('google_id', $value)
             ->first();
+    }
+
+    public function work(): BelongsTo
+    {
+        return $this->belongsTo(Work::class);
     }
 
     /**
