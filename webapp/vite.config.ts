@@ -76,6 +76,9 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         manifest: false,
         workbox: {
+          // Hashed files are never fetched again under the same cache: a new id makes every browser fetch all of them,
+          // for those that kept index.html in the place of a script during the deploy of 2027-01-01
+          cacheId: 'livrolog-2',
           cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,svg,png,jpg,jpeg,webp,woff,woff2}'],
           runtimeCaching: [

@@ -116,6 +116,12 @@
     <!-- End Google Tag Manager (noscript) -->
 
     <div id="app"></div>
+    <!-- A page left blank by a script that was broken in the cache: try again once the new service worker has it right -->
+    <script>
+      navigator.serviceWorker?.addEventListener('controllerchange', () => {
+        if (!document.getElementById('app').childElementCount) window.location.reload()
+      })
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

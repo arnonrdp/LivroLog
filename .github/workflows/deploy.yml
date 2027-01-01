@@ -142,7 +142,10 @@ jobs:
           rsync -zpt --chown=root:www-data --chmod=F640 api/.env "$SSH_TARGET:$APP_DIR/.env"
           RSYNC="rsync -az --delete --no-owner --no-group"
           $RSYNC --exclude='/.env' --exclude='/storage/' --exclude='/tests/' --exclude='/docker/' api/ "$SSH_TARGET:$APP_DIR/"
-          $RSYNC webapp/dist/ "$SSH_TARGET:$WEB_DIR/"
+          # A browser that gets the new index.html or sw.js asks for the new assets at once, so they have to be there
+          # first. The old ones go last
+          rsync -az --no-owner --no-group --exclude='/index.html' --exclude='/sw.js' webapp/dist/ "$SSH_TARGET:$WEB_DIR/"
+          $RSYNC --delete-after webapp/dist/ "$SSH_TARGET:$WEB_DIR/"
           $RSYNC deploy/ "$SSH_TARGET:$DEPLOY_DIR/"
 
       - name: Migrate and cache
