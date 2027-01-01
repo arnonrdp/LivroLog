@@ -8,6 +8,7 @@ use App\Models\GoodReadsImport;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
 
@@ -74,7 +75,9 @@ class GoodReadsImportController extends Controller
 
         $current = $this->latestImport($request->user());
 
-        if ($current?->active) {
+        // One that waits for tomorrow does not hold the reader back. A book that is in both comes
+        // in once: whoever arrives second finds it on the shelf
+        if ($current?->active && ! $current->paused) {
             return response()->json([
                 'message' => 'Another import is still running',
                 'import' => $current,
@@ -95,6 +98,7 @@ class GoodReadsImportController extends Controller
         $import = $request->user()->goodreadsImports()->create([
             'rows' => $csvData['data'],
             'total' => count($csvData['data']),
+            'reading_status' => $request->hasFile('file') ? null : $request->input('reading_status'),
         ]);
 
         ImportGoodReadsBooks::dispatch($import);
@@ -103,15 +107,15 @@ class GoodReadsImportController extends Controller
     }
 
     /**
-     * Progress of the user's most recent import.
+     * The import to show: the one running, or one that ended and was not seen, or the one waiting for tomorrow.
      *
      * @OA\Get(
      *     path="/user/goodreads-imports/latest",
-     *     summary="Get the progress of the latest GoodReads import",
+     *     summary="Get the import that is running, ended but not seen yet, or waiting",
      *     tags={"Books"},
      *     security={{"bearerAuth": {}}},
      *
-     *     @OA\Response(response=200, description="Latest import, null when there is none", @OA\JsonContent(@OA\Property(property="import", ref="#/components/schemas/GoodReadsImport")))
+     *     @OA\Response(response=200, description="The import, null when there is nothing to show", @OA\JsonContent(@OA\Property(property="import", ref="#/components/schemas/GoodReadsImport")))
      * )
      */
     public function latest(Request $request): JsonResponse
@@ -120,14 +124,41 @@ class GoodReadsImportController extends Controller
     }
 
     /**
+     * The reader saw how the import ended.
+     *
+     * @OA\Post(
+     *     path="/user/goodreads-imports/{id}/seen",
+     *     summary="Mark an import that ended as seen",
+     *     tags={"Books"},
+     *     security={{"bearerAuth": {}}},
+     *
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer")),
+     *
+     *     @OA\Response(response=204, description="Marked"),
+     *     @OA\Response(response=404, description="Not an import of this reader")
+     * )
+     */
+    public function seen(Request $request, int $id): Response
+    {
+        $request->user()->goodreadsImports()->findOrFail($id, ['id', 'user_id'])->forceFill(['seen_at' => now()])->save();
+
+        return response()->noContent();
+    }
+
+    /**
      * Polled every few seconds, so it leaves out the rows, which can be megabytes
      */
     private function latestImport(User $user): ?GoodReadsImport
     {
-        return $user->goodreadsImports()
-            ->select(['id', 'user_id', 'total', 'processed', 'imported', 'skipped', 'failed', 'postponed', 'failed_titles', 'updated_at'])
-            ->latest('id')
-            ->first();
+        $imports = $user->goodreadsImports()
+            ->select(['id', 'user_id', 'total', 'processed', 'imported', 'skipped', 'failed', 'postponed', 'failed_titles', 'resumes_at', 'reading_status', 'updated_at'])
+            ->whereNull('seen_at')
+            ->oldest('id')
+            ->get();
+
+        return $imports->last(fn (GoodReadsImport $import) => $import->active && ! $import->paused)
+            ?? $imports->last(fn (GoodReadsImport $import) => ! $import->active)
+            ?? $imports->last();
     }
 
     /**

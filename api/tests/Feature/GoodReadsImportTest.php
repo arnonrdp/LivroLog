@@ -595,6 +595,151 @@ class GoodReadsImportTest extends TestCase
         Queue::assertPushedTimes(ImportGoodReadsBooks::class, 3);
     }
 
+    /**
+     * Runs the newest job against a Google that answers the queries in $volumes and, past $quota
+     * queries, says that the day is over, until the import ends or waits for something
+     */
+    private function runJobs(array $volumes, int $quota = PHP_INT_MAX, array $openLibrary = []): ImportGoodReadsBooks
+    {
+        $asked = 0;
+        Http::swap(new HttpFactory);
+        Http::fake(function (Request $request) use ($volumes, $quota, $openLibrary, &$asked) {
+            if (! str_contains($request->url(), 'googleapis.com')) {
+                return Http::response(['docs' => $openLibrary]);
+            }
+            if (++$asked > $quota) {
+                return Http::response(['error' => ['message' => "Quota exceeded for quota metric 'Queries' and limit 'Queries per day'"]], 429);
+            }
+            foreach ($volumes as $query => $volume) {
+                if (str_contains($request['q'], $query)) {
+                    return Http::response(['items' => [['id' => 'g'.md5($query), 'volumeInfo' => $volume]]]);
+                }
+            }
+
+            return Http::response(['totalItems' => 0]);
+        });
+
+        do {
+            $job = Queue::pushed(ImportGoodReadsBooks::class)->last();
+            $job->handle(app(GoodReadsImportService::class));
+            $next = Queue::pushed(ImportGoodReadsBooks::class)->last();
+        } while ($next !== $job && ! $next->delay);
+
+        return $next;
+    }
+
+    public function test_import_waits_for_the_daily_limit_without_giving_up_on_any_book(): void
+    {
+        Queue::fake();
+        $this->travelTo('2027-01-15 20:00:00 UTC');
+        $unknown = ['ISBN' => '', 'ISBN13' => '', 'My Rating' => '4'];
+        $volumes = [
+            'Vidas secas' => $this->volume('Vidas secas', 'Graciliano Ramos', '9786555617924'),
+            'Verity' => $this->volume('Verity', 'Colleen Hoover', '9788501117847'),
+            'Angústia' => $this->volume('Angústia', 'Graciliano Ramos', '9788501114785'),
+        ];
+        $this->import(
+            $this->row(['Title' => 'Vidas secas', 'Author' => 'Graciliano Ramos', ...$unknown]),
+            $this->row(['Title' => 'Verity', 'Author' => 'Colleen Hoover', ...$unknown]),
+            $this->row(['Title' => 'Angústia', 'Author' => 'Graciliano Ramos', ...$unknown]),
+            $this->row(),
+        );
+
+        // One query, and the day is over. The book of our catalogue does not need Google
+        $job = $this->runJobs($volumes, 1);
+        $this->assertEqualsCanonicalizing(['Vidas secas', 'Dom Casmurro'], $this->user->books()->pluck('title')->all());
+        $this->assertSame([1, 2, '2027-01-16 08:10:00'], [$job->round, $job->left, $job->delay->format('Y-m-d H:i:s')]);
+        $this->getJson('/user/goodreads-imports/latest')->assertJson(['import' => ['processed' => 2, 'waiting' => 2, 'failed' => 0, 'paused' => true, 'active' => true]]);
+        $this->assertSame(2, Book::count());
+
+        // Three days with no luck do not use up the tries
+        foreach ([16, 17, 18] as $day) {
+            $this->travelTo("2027-01-{$day} 08:11:00 UTC");
+            $this->getJson('/user/goodreads-imports/latest')->assertJson(['import' => ['paused' => false, 'active' => true]]);
+            $job = $this->runJobs($volumes, 0);
+            $this->assertSame([1, 2, $day + 1], [$job->round, $job->left, $job->delay->day]);
+        }
+        $this->assertSame([2, 0], [Book::count(), GoodReadsImport::sole()->failed]);
+
+        $this->travelTo('2027-01-19 08:11:00 UTC');
+        $this->runJobs($volumes);
+        $this->getJson('/user/goodreads-imports/latest')->assertJson(['import' => ['imported' => 4, 'failed' => 0, 'waiting' => 0, 'paused' => false, 'active' => false]]);
+        $this->assertEqualsCanonicalizing(['9786555617924', '9788535910667', '9788501117847', '9788501114785'], $this->user->books()->pluck('isbn')->all());
+        $this->assertSame(3, Review::count());
+    }
+
+    public function test_daily_limit_does_not_leave_the_edition_from_portugal(): void
+    {
+        Queue::fake();
+        $this->import($this->row(['Title' => 'Duna', 'Author' => 'Frank Herbert', 'ISBN' => '', 'ISBN13' => '']));
+        $volumes = ['intitle' => $this->volume('Duna', 'Frank Herbert', '9789897830754')];
+
+        $works = [['author_name' => ['Frank Herbert'], 'isbn' => ['9788576573135']]];
+
+        $this->runJobs($volumes, 1, $works);
+
+        // The query that was left found only this edition, and nobody could ask for the other
+        $this->assertSame([0, 0, 1], [$this->user->books()->count(), Book::where('title', 'Duna')->count(), GoodReadsImport::sole()->waiting]);
+
+        $this->travel(1)->days();
+        $this->runJobs(['isbn:9788576573135' => $this->volume('Duna', 'Frank Herbert', '9788576573135'), ...$volumes], openLibrary: $works);
+        $this->assertSame('9788576573135', $this->user->books()->sole()->isbn);
+    }
+
+    public function test_after_a_week_the_import_ends_with_what_it_has(): void
+    {
+        Queue::fake();
+        $this->import($this->row(['Title' => 'Raro', 'Author' => 'Alguém', 'ISBN' => '', 'ISBN13' => '']));
+        $this->runJobs([], 0);
+        $this->travel(5)->minutes();
+        $this->paste('Raríssimo - Alguém')->assertAccepted();
+        $this->runJobs([], 0);
+
+        $this->travel(8)->days();
+        foreach (Queue::pushed(ImportGoodReadsBooks::class)->filter(fn (ImportGoodReadsBooks $job) => $job->delay)->all() as $job) {
+            Queue::fake();
+            dispatch($job->delay(null));
+            $this->runJobs([], 0); // postponed, as in any failure
+            $this->runJobs([], 0);
+        }
+
+        $this->assertSame(['Raro'], $this->user->books()->pluck('title')->all());
+        $this->assertSame([[0, null], [1, ['Raríssimo - Alguém']]], GoodReadsImport::all()->map(fn (GoodReadsImport $import) => [$import->failed, $import->failed_titles])->all());
+    }
+
+    public function test_another_import_may_start_while_one_waits_for_tomorrow(): void
+    {
+        Queue::fake();
+        $this->travelTo('2027-01-15 20:00:00 UTC');
+        $duna = $this->volume('Duna', 'Frank Herbert', '9788576573135');
+        $first = $this->import($this->row(['Title' => 'Duna', 'Author' => 'Frank Herbert', 'ISBN' => '', 'ISBN13' => '', 'My Rating' => '5']))->json('import.id');
+        $waiting = $this->runJobs([], 0);
+        $latest = fn () => $this->getJson('/user/goodreads-imports/latest')->json('import');
+
+        $second = $this->paste("Duna - Frank Herbert\nDom Casmurro - Machado de Assis\nNinguém conhece - Ninguém", 'read')->assertAccepted()->json('import.id');
+        $this->assertSame([$second, 'read', false], [$latest()['id'], $latest()['reading_status'], $latest()['paused']]);
+        $this->upload($this->csv($this->row()))->assertConflict();
+
+        // The day turns with both waiting, and each one goes on
+        $this->runJobs([], 0);
+        $this->travelTo('2027-01-16 08:11:00 UTC');
+        $this->runJobs(['Duna' => $duna]);
+        $this->assertSame([$first, true, false], [$latest()['id'], $latest()['active'], $latest()['paused']]);
+        $waiting->handle(app(GoodReadsImportService::class));
+
+        // Both ended: one is shown, and once it is seen, the other
+        $this->assertSame([$second, 2, ['Ninguém conhece - Ninguém'], false], [$latest()['id'], $latest()['imported'], $latest()['failed_titles'], $latest()['active']]);
+        $this->postJson("/user/goodreads-imports/{$second}/seen")->assertNoContent();
+        $this->assertSame([$first, 0, 1, 0], [$latest()['id'], $latest()['imported'], $latest()['skipped'], $latest()['failed']]);
+        $this->assertSame([2, 5], [$this->user->books()->count(), Review::sole()->rating]);
+
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson("/user/goodreads-imports/{$first}/seen")->assertNotFound();
+        Sanctum::actingAs($this->user);
+        $this->postJson("/user/goodreads-imports/{$first}/seen")->assertNoContent();
+        $this->assertNull($latest());
+    }
+
     public function test_amazon_refusal_is_not_retried_and_a_limit_is(): void
     {
         config(['services.amazon.creators_api.enabled' => true]);

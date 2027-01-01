@@ -18,7 +18,9 @@ use Illuminate\Database\Eloquent\Model;
  *     @OA\Property(property="skipped", type="integer", example=6, description="Already on the shelf"),
  *     @OA\Property(property="failed", type="integer", example=4),
  *     @OA\Property(property="failed_titles", type="array", nullable=true, @OA\Items(type="string"), description="Titles that were not imported, or lines of a pasted list left for the reader to choose the book"),
- *     @OA\Property(property="waiting", type="integer", example=2, description="Books to look for again in a few minutes, because a book API did not answer"),
+ *     @OA\Property(property="waiting", type="integer", example=2, description="Books to look for again, because a book API did not answer"),
+ *     @OA\Property(property="paused", type="boolean", example=false, description="Whether the waiting books depend on tomorrow's queries to Google Books. Another import may be started meanwhile"),
+ *     @OA\Property(property="reading_status", type="string", nullable=true, example="read", description="Chosen for a pasted list; null for a file"),
  *     @OA\Property(property="active", type="boolean", example=true, description="Whether it is still running")
  * )
  */
@@ -30,6 +32,7 @@ class GoodReadsImport extends Model
         'user_id',
         'rows',
         'total',
+        'reading_status',
     ];
 
     protected $attributes = [
@@ -43,11 +46,12 @@ class GoodReadsImport extends Model
         'rows' => 'array',
         'postponed' => 'array',
         'failed_titles' => 'array',
+        'resumes_at' => 'datetime',
     ];
 
-    protected $visible = ['id', 'total', 'processed', 'imported', 'skipped', 'failed', 'failed_titles', 'waiting', 'active'];
+    protected $visible = ['id', 'total', 'processed', 'imported', 'skipped', 'failed', 'failed_titles', 'waiting', 'paused', 'active', 'reading_status'];
 
-    protected $appends = ['active', 'waiting'];
+    protected $appends = ['active', 'waiting', 'paused'];
 
     /**
      * Get the user that owns this import.
@@ -63,10 +67,18 @@ class GoodReadsImport extends Model
     }
 
     /**
+     * Every row was read, and the ones that are left wait for the daily limit of Google Books to renew
+     */
+    public function getPausedAttribute(): bool
+    {
+        return $this->waiting > 0 && $this->processed + $this->waiting >= $this->total && (bool) $this->resumes_at?->isFuture();
+    }
+
+    /**
      * An import with no progress for an hour is dead; it must not block the reader from trying again.
      */
     public function getActiveAttribute(): bool
     {
-        return $this->processed < $this->total && $this->updated_at->gt(now()->subHour());
+        return $this->processed < $this->total && max($this->updated_at, $this->resumes_at)->gt(now()->subHour());
     }
 }

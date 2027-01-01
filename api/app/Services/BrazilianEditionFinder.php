@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\GoogleBooksDailyLimitException;
 use App\Services\Providers\GoogleBooksProvider;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -21,6 +22,8 @@ class BrazilianEditionFinder
 
     /**
      * @return array|null A book as the search providers return it
+     *
+     * @throws GoogleBooksDailyLimitException When it can only be known tomorrow
      */
     public function find(string $title, ?string $author): ?array
     {
@@ -39,7 +42,7 @@ class BrazilianEditionFinder
 
         // Without Google there is nobody to ask for the edition, so Open Library would be asked in vain
         if (GoogleBooksQuota::isOver()) {
-            return null;
+            throw new GoogleBooksDailyLimitException;
         }
 
         try {
@@ -52,6 +55,10 @@ class BrazilianEditionFinder
 
         foreach ($this->brazilianIsbns($response->json('docs') ?? [], $author) as $isbn) {
             $result = $this->google->search($isbn);
+
+            if ($result['daily_limit'] ?? false) {
+                throw new GoogleBooksDailyLimitException;
+            }
 
             if ($result['retry'] ?? false) {
                 return null;

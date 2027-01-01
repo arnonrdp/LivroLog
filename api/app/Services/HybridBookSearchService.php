@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\GoogleBooksDailyLimitException;
 use App\Models\Book;
 use App\Transformers\BookTransformer;
 use Illuminate\Support\Arr;
@@ -73,7 +74,11 @@ class HybridBookSearchService
             return null;
         }
 
-        return app(BrazilianEditionFinder::class)->find($first['title'], $first['authors'] ?? null);
+        try {
+            return app(BrazilianEditionFinder::class)->find($first['title'], $first['authors'] ?? null);
+        } catch (GoogleBooksDailyLimitException) {
+            return null; // Whoever searches wants an answer now, in any edition
+        }
     }
 
     /**

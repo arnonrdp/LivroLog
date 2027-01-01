@@ -22,7 +22,19 @@ vi.mock('../userbook', () => ({ useUserBookStore: () => ({ getUserBooks }) }))
 import { useGoodReadsImportStore } from '../goodreadsimport'
 
 function progress(processed: number, id = 7): GoodReadsImport {
-  return { id, total: 40, processed, imported: processed, skipped: 0, failed: 0, failed_titles: null, waiting: 0, active: processed < 40 }
+  return {
+    id,
+    total: 40,
+    processed,
+    imported: processed,
+    skipped: 0,
+    failed: 0,
+    failed_titles: null,
+    waiting: 0,
+    paused: false,
+    reading_status: null,
+    active: processed < 40
+  }
 }
 
 describe('GoodReads import store', () => {
@@ -62,22 +74,46 @@ describe('GoodReads import store', () => {
     expect(store.current?.id).toBe(3)
   })
 
-  it('announces an import that ended while the tab was closed, but not an old one', async () => {
-    mockAxios.get.mockResolvedValue({ data: { import: progress(40) } })
+  it('announces an import that ended while the tab was closed, and marks it as seen', async () => {
+    mockAxios.get.mockResolvedValueOnce({ data: { import: progress(40) } }).mockResolvedValue({ data: { import: null } })
+    mockAxios.post.mockResolvedValue({})
     const store = useGoodReadsImportStore()
 
     await store.getGoodReadsImportsLatest()
-    expect(store.current).toBeNull()
+    await store.getGoodReadsImportsLatest()
 
-    saved.set('goodreadsImportId', 7)
-    await store.resume()
     expect(store.current?.imported).toBe(40)
+    expect(mockAxios.post.mock.calls).toEqual([['/user/goodreads-imports/7/seen']])
     expect(getUserBooks).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the books that came in and stops polling when the rest waits for tomorrow', async () => {
+    const paused = { ...progress(30), waiting: 10, paused: true }
+    mockAxios.post.mockResolvedValue({ data: { import: progress(0) } })
+    mockAxios.get.mockResolvedValue({ data: { import: paused } })
+    const store = useGoodReadsImportStore()
+
+    await store.postGoodReadsImports(new File([''], 'a.csv'))
+    await vi.advanceTimersByTimeAsync(60000)
+
+    expect(mockAxios.get).toHaveBeenCalledTimes(1)
+    expect(getUserBooks).toHaveBeenCalledTimes(1)
+    store.dismiss()
+    expect(store.current?.waiting).toBe(10)
+
+    // Tomorrow, in another browser
+    setActivePinia(createPinia())
+    mockAxios.get.mockResolvedValue({ data: { import: { ...progress(40), failed: 1, failed_titles: ['Verity'], reading_status: 'reading' } } })
+    await useGoodReadsImportStore().getGoodReadsImportsLatest()
+    expect(useGoodReadsImportStore().unresolved).toEqual([{ line: 'Verity', status: 'reading' }])
   })
 
   it('keeps the lines of a pasted list that the reader has to choose, with their status', async () => {
     mockAxios.post.mockResolvedValue({ data: { import: progress(0) } })
-    mockAxios.get.mockResolvedValue({ data: { import: { ...progress(40), failed: 1, failed_titles: ['Verity'] } } })
+    mockAxios.get.mockResolvedValueOnce({
+      data: { import: { ...progress(40), failed: 1, failed_titles: ['Verity'], reading_status: 'want_to_read' } }
+    })
+    mockAxios.get.mockResolvedValue({ data: { import: progress(40) } })
     const store = useGoodReadsImportStore()
 
     expect(await store.postGoodReadsImports({ list: 'Verity', reading_status: 'want_to_read' })).toBe(true)

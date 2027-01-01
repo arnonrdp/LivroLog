@@ -57,36 +57,8 @@
           </q-banner>
         </div>
 
-        <!-- File Upload -->
-        <div v-if="!current && !pasted">
-          <q-file
-            v-model="selectedFile"
-            accept=".csv"
-            clearable
-            filled
-            :hint="$t('max-file-size')"
-            :label="$t('select-csv-file')"
-            max-file-size="10485760"
-            @rejected="onFileRejected"
-          >
-            <template #prepend>
-              <q-icon name="attach_file" />
-            </template>
-          </q-file>
-
-          <q-btn
-            class="q-mt-md full-width"
-            color="primary"
-            :disable="!selectedFile || importStore.isLoading"
-            :label="$t('start-import')"
-            :loading="importStore.isLoading"
-            unelevated
-            @click="startImport"
-          />
-        </div>
-
         <!-- Import Progress -->
-        <div v-else-if="current?.active" aria-live="polite" class="q-pa-md text-center">
+        <div v-if="current?.active" aria-live="polite" class="q-pa-md text-center">
           <div class="text-h6 q-mb-md">{{ $t('import-in-progress') }}</div>
           <q-linear-progress :aria-label="$t('import-in-progress')" color="primary" rounded size="12px" :value="current.processed / current.total" />
           <div class="q-mt-sm">{{ $t('import-progress', { processed: current.processed, total: current.total }) }}</div>
@@ -148,6 +120,34 @@
             </div>
           </div>
         </div>
+
+        <!-- File Upload, also while an import waits for tomorrow -->
+        <div v-if="(!current || current.paused) && !pasted">
+          <q-file
+            v-model="selectedFile"
+            accept=".csv"
+            clearable
+            filled
+            :hint="$t('max-file-size')"
+            :label="$t('select-csv-file')"
+            max-file-size="10485760"
+            @rejected="onFileRejected"
+          >
+            <template #prepend>
+              <q-icon name="attach_file" />
+            </template>
+          </q-file>
+
+          <q-btn
+            class="q-mt-md full-width"
+            color="primary"
+            :disable="!selectedFile || importStore.isLoading"
+            :label="$t('start-import')"
+            :loading="importStore.isLoading"
+            unelevated
+            @click="startImport"
+          />
+        </div>
       </q-card-section>
     </q-card>
   </q-dialog>
@@ -204,7 +204,11 @@ function failedTitle(title: string) {
 }
 
 function startImport() {
-  if (selectedFile.value) importStore.postGoodReadsImports(selectedFile.value)
+  if (!selectedFile.value) return
+
+  importStore.postGoodReadsImports(selectedFile.value).then((started) => {
+    if (started) selectedFile.value = null
+  })
 }
 
 function openGoodReadsExport() {

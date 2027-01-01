@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Activity;
 use App\Models\GoodReadsImport;
 use App\Services\GoodReadsImportService;
+use App\Services\GoogleBooksQuota;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -33,6 +34,10 @@ class ImportGoodReadsBooks implements ShouldQueue
     // Minutes to wait before each new round over the rows that were postponed
     private const RETRY_AFTER = [2, 10];
 
+    // How long an import may wait for the daily limit of Google Books. After that, what is still
+    // missing goes in with the data of the file, or to the reader's list, like in any last try
+    private const MAX_DAYS = 7;
+
     /**
      * @param  int  $round  0 reads the file; the others go over the postponed rows
      * @param  int|null  $left  Postponed rows still to try in this round
@@ -46,10 +51,11 @@ class ImportGoodReadsBooks implements ShouldQueue
     {
         $deadline = now()->addSeconds(self::SECONDS_TO_START_ROWS);
         $lastTry = $this->round >= count(self::RETRY_AFTER);
+        $waitsForQuota = $this->import->created_at->gt(now()->subDays(self::MAX_DAYS));
 
         foreach ($this->nextRows() as $index) {
             // One activity at the end, not one per book and per review
-            $result = Activity::muted(fn () => $importer->importRow($this->import->user, $this->import->rows[$index], $lastTry));
+            $result = Activity::muted(fn () => $importer->importRow($this->import->user, $this->import->rows[$index], $lastTry, $waitsForQuota));
             $this->record($index, $result);
 
             if (now()->gte($deadline)) {
@@ -99,7 +105,11 @@ class ImportGoodReadsBooks implements ShouldQueue
         $postponed = array_values(array_diff($this->import->postponed ?? [], [$index]));
         $this->left = $this->left === null ? null : $this->left - 1;
 
-        if ($result === GoodReadsImportService::POSTPONED) {
+        if ($result === GoodReadsImportService::OUT_OF_QUOTA) {
+            $this->import->resumes_at = GoogleBooksQuota::renewsAt();
+        }
+
+        if (in_array($result, [GoodReadsImportService::POSTPONED, GoodReadsImportService::OUT_OF_QUOTA], true)) {
             $this->import->postponed = [...$postponed, $index];
             $this->import->save();
 
@@ -129,6 +139,9 @@ class ImportGoodReadsBooks implements ShouldQueue
             $this->finish();
         } elseif ($this->left > 0) {
             self::dispatch($this->import, $this->round, $this->left);
+        } elseif ($this->import->resumes_at?->isFuture()) {
+            // Waiting for the day to turn is not a try: the round is the same when it comes back
+            self::dispatch($this->import, max(1, $this->round), $waiting)->delay($this->import->resumes_at);
         } else {
             self::dispatch($this->import, $this->round + 1, $waiting)
                 ->delay(now()->addMinutes(self::RETRY_AFTER[$this->round] ?? 10));

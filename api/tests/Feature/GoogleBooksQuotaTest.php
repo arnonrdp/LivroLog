@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\GoogleBooksDailyLimitException;
 use App\Models\Book;
 use App\Services\BrazilianEditionFinder;
 use App\Services\GoogleBooksQuota;
@@ -57,7 +58,7 @@ class GoogleBooksQuotaTest extends TestCase
 
         // The import, the search of the site and the finder: none of them asks
         $this->assertTrue($google->search('Duna')['daily_limit']);
-        $this->assertNull(app(BrazilianEditionFinder::class)->find('Duna', 'Frank Herbert'));
+        $this->assertThrows(fn () => app(BrazilianEditionFinder::class)->find('Duna', 'Frank Herbert'), GoogleBooksDailyLimitException::class);
         $this->getJson('/books?search=Duna')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.isbn', '9789896605858');
         Http::assertNothingSent();
 

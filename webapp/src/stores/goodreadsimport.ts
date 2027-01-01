@@ -7,10 +7,7 @@ import { LocalStorage, Notify } from 'quasar'
 import { useUserBookStore } from './userbook'
 
 const POLL_INTERVAL = 3000
-// Survives reloads, so an import that ends while the tab is closed is still announced once
-const PENDING_KEY = 'goodreadsImportId'
-// Status of the pasted list being imported, and its lines the reader still has to choose a book for
-const LIST_STATUS_KEY = 'pastedListStatus'
+// Lines of a pasted list the reader still has to choose a book for
 const UNRESOLVED_KEY = 'unresolvedBooks'
 
 export interface UnresolvedBook {
@@ -47,9 +44,6 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
       return api
         .post('/user/goodreads-imports', body)
         .then((response) => {
-          LocalStorage.set(PENDING_KEY, response.data.import.id)
-          if (source instanceof File) LocalStorage.remove(LIST_STATUS_KEY)
-          else LocalStorage.set(LIST_STATUS_KEY, source.reading_status)
           this.receive(response.data.import)
           return true
         })
@@ -79,8 +73,9 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
         })
     },
 
-    resume() {
-      if (LocalStorage.getItem(PENDING_KEY)) return this.getGoodReadsImportsLatest()
+    // The API gives an import that ended until it is marked as seen, in whatever browser that happens
+    postGoodReadsImportsSeen(id: number) {
+      return api.post(`/user/goodreads-imports/${id}/seen`).catch((error) => console.error(error))
     },
 
     dismiss() {
@@ -98,16 +93,21 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
     },
 
     receive(latest: GoodReadsImport | null) {
+      const previous = this._import
+
       if (latest?.active) {
-        LocalStorage.set(PENDING_KEY, latest.id)
         this._import = latest
-        this.poll()
-      } else if (latest && latest.id === LocalStorage.getItem(PENDING_KEY)) {
-        LocalStorage.remove(PENDING_KEY)
+        if (!latest.paused) {
+          this.poll()
+        } else if (previous?.id === latest.id && !previous.paused) {
+          // Nothing else will happen today, so what came in goes to the shelf now
+          useUserBookStore().getUserBooks()
+        }
+      } else if (latest && (previous?.id !== latest.id || previous.active)) {
         this._import = latest
-        const status = LocalStorage.getItem<ReadingStatus>(LIST_STATUS_KEY)
+        this.postGoodReadsImportsSeen(latest.id)
+        const status = latest.reading_status
         if (status) {
-          LocalStorage.remove(LIST_STATUS_KEY)
           const lines = (latest.failed_titles ?? []).map((line) => ({ line, status }))
           this.setUnresolved([...this._unresolved.filter(({ line }) => !latest.failed_titles?.includes(line)), ...lines])
         }

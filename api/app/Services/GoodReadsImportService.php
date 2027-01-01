@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\GoogleBooksDailyLimitException;
 use App\Models\Book;
 use App\Models\Review;
 use App\Models\User;
@@ -22,6 +23,10 @@ class GoodReadsImportService
 
     public const POSTPONED = 'postponed';
 
+    public const OUT_OF_QUOTA = 'out_of_quota';
+
+    private bool $waitsForQuota = true;
+
     public function __construct(private AmazonProviderFactory $amazon, private GoogleBooksProvider $google, private BrazilianEditionFinder $brazilian) {}
 
     /**
@@ -30,9 +35,13 @@ class GoodReadsImportService
      * An API that is down or over its limit did not say the book does not exist: the row is
      * postponed, and only the last try gives up on the APIs and uses the row's own data.
      * A pasted line has no data of its own, so without a sure match it fails and the reader chooses.
+     *
+     * @param  bool  $waitsForQuota  A book that needs Google after its daily limit is left for another
+     *                               day, whatever the try; if false, the limit is like any other failure
      */
-    public function importRow(User $user, array $row, bool $lastTry = false): string
+    public function importRow(User $user, array $row, bool $lastTry = false, bool $waitsForQuota = true): string
     {
+        $this->waitsForQuota = $waitsForQuota;
         $title = trim($row['Title'] ?? '');
 
         if ($title === '') {
@@ -61,6 +70,8 @@ class GoodReadsImportService
             $this->importReview($user, $book, $row);
 
             return $alreadyOnShelf ? self::SKIPPED : self::IMPORTED;
+        } catch (GoogleBooksDailyLimitException) {
+            return self::OUT_OF_QUOTA;
         } catch (\Exception $e) {
             Log::error('Error importing book from GoodReads', [
                 'title' => $title,
@@ -168,7 +179,7 @@ class GoodReadsImportService
 
         // The file did not say which edition it is, so the Brazilian one is the best guess
         $brazilian = fn (mixed $book) => ! $isbn && ! $asin && BookMatcher::isForeignEdition($book)
-            ? $this->brazilian->find($this->plainTitle($title), $author)
+            ? $this->brazilianEdition($this->plainTitle($title), $author)
             : null;
 
         if ($book = $this->findInCatalogue($user, $title, $author, $isbn, $asin)) {
@@ -230,6 +241,8 @@ class GoodReadsImportService
      * Ask each API by ISBN and then by title and author, until one has the right book
      *
      * @return array{?array, bool, ?string} The book, whether every API gave an answer, and the ISBN unless it is another book's
+     *
+     * @throws GoogleBooksDailyLimitException
      */
     private function searchApis(string $title, string $author, ?string $isbn, ?string $asin): array
     {
@@ -274,11 +287,24 @@ class GoodReadsImportService
                     $isbn = null;
                 }
 
+                if ($this->waitsForQuota && ($result['daily_limit'] ?? false)) {
+                    throw new GoogleBooksDailyLimitException;
+                }
+
                 $allAnswered = $allAnswered && ! ($result['retry'] ?? false);
             }
         }
 
         return [null, $allAnswered, $isbn];
+    }
+
+    private function brazilianEdition(string $title, string $author): ?array
+    {
+        try {
+            return $this->brazilian->find($title, $author);
+        } catch (GoogleBooksDailyLimitException $e) {
+            return $this->waitsForQuota ? throw $e : null;
+        }
     }
 
     private function bookFromApi(array $found, string $author, ?string $rowIsbn): Book

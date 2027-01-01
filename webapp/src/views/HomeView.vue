@@ -129,7 +129,7 @@ watch([sortKey, ascDesc], ([key, dir]) => LocalStorage.set('shelfSort', { key, d
 onMounted(() => {
   userBookStore.getUserBooks()
   tagStore.getTags()
-  goodReadsImportStore.resume()
+  goodReadsImportStore.getGoodReadsImportsLatest()
 })
 
 function onSort(label: string | number) {
