@@ -83,6 +83,7 @@ class BackfillAmazonAsins extends Command
         }
 
         try {
+            GoogleBooksQuota::count();
             $response = Http::timeout(10)->get("https://www.googleapis.com/books/v1/volumes/{$googleId}", array_filter([
                 'key' => config('services.google_books.api_key'),
             ]));

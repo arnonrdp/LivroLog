@@ -12,15 +12,38 @@ use Illuminate\Support\Facades\Cache;
  */
 class GoogleBooksQuota
 {
+    // Of the 1,000 queries a day, imports leave the rest to who is searching for a book
+    public const IMPORT_LIMIT = 800;
+
     private const OVER_KEY = 'google_books:over';
 
     // The day turns at midnight Pacific. A few minutes more, so that a late "over" from Google
     // right after midnight does not close the whole new day
     private const MINUTES_AFTER_MIDNIGHT = 10;
 
-    public static function isOver(): bool
+    /**
+     * @param  bool  $import  Whether who asks is an import, which has to stop earlier
+     */
+    public static function isOver(bool $import = false): bool
     {
-        return Cache::has(self::OVER_KEY);
+        return Cache::has(self::OVER_KEY) || ($import && self::used() >= self::IMPORT_LIMIT);
+    }
+
+    /**
+     * Queries of today, from imports and from everyone else
+     */
+    public static function used(): int
+    {
+        return (int) Cache::get(self::usedKey());
+    }
+
+    /**
+     * To be called before each query with our key
+     */
+    public static function count(): void
+    {
+        Cache::add(self::usedKey(), 0, self::renewsAt());
+        Cache::increment(self::usedKey());
     }
 
     /**
@@ -45,5 +68,10 @@ class GoogleBooksQuota
         return now('America/Los_Angeles')->subMinutes(self::MINUTES_AFTER_MIDNIGHT)
             ->addDay()->startOfDay()->addMinutes(self::MINUTES_AFTER_MIDNIGHT)
             ->setTimezone(config('app.timezone'));
+    }
+
+    private static function usedKey(): string
+    {
+        return 'google_books:used:'.self::renewsAt()->format('Y-m-d');
     }
 }

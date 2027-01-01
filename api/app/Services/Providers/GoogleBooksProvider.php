@@ -15,7 +15,7 @@ class GoogleBooksProvider implements BookSearchProvider
 
     public function search(string $query, array $options = []): array
     {
-        if (GoogleBooksQuota::isOver()) {
+        if (GoogleBooksQuota::isOver($options['import'] ?? false)) {
             return $this->buildDailyLimitResponse();
         }
 
@@ -47,6 +47,7 @@ class GoogleBooksProvider implements BookSearchProvider
                 $headers['X-Forwarded-For'] = $locationIp;
             }
 
+            GoogleBooksQuota::count();
             $response = Http::timeout(10)
                 ->withHeaders($headers)
                 ->get(self::API_BASE_URL, $params);

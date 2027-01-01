@@ -3,14 +3,19 @@
 namespace Tests\Feature;
 
 use App\Exceptions\GoogleBooksDailyLimitException;
+use App\Jobs\ImportGoodReadsBooks;
 use App\Models\Book;
+use App\Models\User;
 use App\Services\BrazilianEditionFinder;
+use App\Services\GoodReadsImportService;
 use App\Services\GoogleBooksQuota;
 use App\Services\Providers\GoogleBooksProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -78,6 +83,37 @@ class GoogleBooksQuotaTest extends TestCase
             'as it is today' => [429, self::limit('day')],
             'as in the old documentation' => [403, ['error' => ['code' => 403, 'errors' => [['domain' => 'usageLimits', 'reason' => 'dailyLimitExceeded']]]]],
         ];
+    }
+
+    public function test_imports_stop_earlier_and_leave_the_rest_to_the_search(): void
+    {
+        $google = new GoogleBooksProvider;
+        $this->google(200, ['items' => [['id' => 'g1', 'volumeInfo' => ['title' => 'Duna', 'authors' => ['Frank Herbert']]]]]);
+
+        // Searches count too: it is one quota for everyone
+        foreach (range(1, GoogleBooksQuota::IMPORT_LIMIT - 1) as $i) {
+            GoogleBooksQuota::count();
+        }
+        $this->assertTrue($google->search('Duna', ['import' => true])['success']);
+        $this->assertSame(800, GoogleBooksQuota::used());
+
+        $this->assertTrue($google->search('Duna', ['import' => true])['daily_limit']);
+        $this->assertThrows(fn () => app(BrazilianEditionFinder::class)->find('Duna', 'Frank Herbert', import: true), GoogleBooksDailyLimitException::class);
+        Http::assertSentCount(1);
+
+        // An import started now waits, while whoever searches still gets an answer
+        Queue::fake();
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson('/user/goodreads-imports', ['list' => 'Duna - Frank Herbert', 'reading_status' => 'read'])->assertAccepted();
+        Queue::pushed(ImportGoodReadsBooks::class)->sole()->handle(app(GoodReadsImportService::class));
+        $this->getJson('/user/goodreads-imports/latest')->assertJson(['import' => ['waiting' => 1, 'paused' => true]]);
+        $this->assertSame(800, GoogleBooksQuota::used());
+        $this->getJson('/books?search=Duna')->assertJsonCount(1, 'data');
+        $this->assertSame(801, GoogleBooksQuota::used());
+
+        $this->travelTo('2027-01-16 08:11:00 UTC');
+        $this->assertSame(0, GoogleBooksQuota::used());
+        $this->assertTrue($google->search('Duna', ['import' => true])['success']);
     }
 
     public function test_limit_per_minute_is_only_a_pause(): void

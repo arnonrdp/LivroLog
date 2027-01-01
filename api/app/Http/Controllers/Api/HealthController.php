@@ -128,6 +128,7 @@ class HealthController extends Controller
                 return false;
             }
 
+            GoogleBooksQuota::count();
             $response = Http::timeout(5)->get('https://www.googleapis.com/books/v1/volumes', [
                 'q' => 'isbn:9780134685991',
                 'key' => $apiKey,

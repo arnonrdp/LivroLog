@@ -275,7 +275,7 @@ class GoodReadsImportService
 
         foreach ([$amazon, $this->google] as $api) {
             foreach ($searches as [$query, $options]) {
-                $result = $api->search($query, ['region' => 'BR', 'pages' => 1, ...$options]);
+                $result = $api->search($query, ['region' => 'BR', 'pages' => 1, 'import' => true, ...$options]);
                 $match = BookMatcher::best($result['books'], $title, $author, $isbn);
 
                 if ($match) {
@@ -301,7 +301,7 @@ class GoodReadsImportService
     private function brazilianEdition(string $title, string $author): ?array
     {
         try {
-            return $this->brazilian->find($title, $author);
+            return $this->brazilian->find($title, $author, import: true);
         } catch (GoogleBooksDailyLimitException $e) {
             return $this->waitsForQuota ? throw $e : null;
         }

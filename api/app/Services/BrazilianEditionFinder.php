@@ -21,11 +21,12 @@ class BrazilianEditionFinder
     public function __construct(private GoogleBooksProvider $google, private AmazonEnrichmentService $amazon) {}
 
     /**
+     * @param  bool  $import  Whether it is for an import, which may use fewer queries of Google's day
      * @return array|null A book as the search providers return it
      *
      * @throws GoogleBooksDailyLimitException When it can only be known tomorrow
      */
-    public function find(string $title, ?string $author): ?array
+    public function find(string $title, ?string $author, bool $import = false): ?array
     {
         if (BookMatcher::normalize($author) === '') {
             return null;
@@ -41,7 +42,7 @@ class BrazilianEditionFinder
         }
 
         // Without Google there is nobody to ask for the edition, so Open Library would be asked in vain
-        if (GoogleBooksQuota::isOver()) {
+        if (GoogleBooksQuota::isOver($import)) {
             throw new GoogleBooksDailyLimitException;
         }
 
@@ -54,7 +55,7 @@ class BrazilianEditionFinder
         }
 
         foreach ($this->brazilianIsbns($response->json('docs') ?? [], $author) as $isbn) {
-            $result = $this->google->search($isbn);
+            $result = $this->google->search($isbn, ['import' => $import]);
 
             if ($result['daily_limit'] ?? false) {
                 throw new GoogleBooksDailyLimitException;
