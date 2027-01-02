@@ -258,7 +258,8 @@ class Book extends Model
     }
 
     /**
-     * The reviews of every edition, newest first. Who reviewed two of them counts once.
+     * The reviews of every edition, newest first. Who reviewed two of them counts once; the reader's own comes
+     * first, and is the one of this very edition when there is one, since it goes away with the book.
      *
      * @return Collection<int, Review>
      */
@@ -269,6 +270,7 @@ class Book extends Model
             ->when($onlyPublic, fn (Builder $query) => $query->public(), fn (Builder $query) => $query->visibleTo($reader))
             ->with(['user:id,display_name,username,avatar', 'book'])
             ->latest()->orderBy('id')->get()
+            ->sortByDesc(fn (Review $review) => $reader && $review->user_id === $reader->id ? 1 + ($review->book_id === $this->id) : 0)
             ->unique('user_id')->values()
             ->each(fn (Review $review) => $review->setRelation('edition', collect($review->book->only(['id', 'title', 'thumbnail', 'publisher', 'language', 'format'])
                 + ['year' => $review->book->published_date?->format('Y')]))->unsetRelation('book'));

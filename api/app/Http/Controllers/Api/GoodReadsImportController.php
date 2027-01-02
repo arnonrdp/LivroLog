@@ -151,7 +151,7 @@ class GoodReadsImportController extends Controller
     private function latestImport(User $user): ?GoodReadsImport
     {
         $imports = $user->goodreadsImports()
-            ->select(['id', 'user_id', 'total', 'processed', 'imported', 'skipped', 'failed', 'postponed', 'failed_titles', 'resumes_at', 'reading_status', 'updated_at'])
+            ->select(['id', 'user_id', 'total', 'processed', 'imported', 'skipped', 'failed', 'postponed', 'failed_titles', 'other_editions', 'resumes_at', 'reading_status', 'updated_at'])
             ->whereNull('seen_at')
             ->oldest('id')
             ->get();

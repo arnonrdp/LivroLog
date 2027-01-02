@@ -283,6 +283,7 @@ describe('ReadingStats - hasData computed', () => {
     await flushPromises()
 
     expect(wrapper.find('.reading-stats').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('top-categories')
   })
 
   it('should return true when there are books by category', async () => {

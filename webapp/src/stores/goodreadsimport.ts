@@ -99,9 +99,10 @@ export const useGoodReadsImportStore = defineStore('goodreadsimport', {
     },
 
     /** For who left the window: how it ended stays on the screen until they close it */
-    announce({ failed, imported, reading_status, skipped }: GoodReadsImport) {
+    announce({ failed, imported, other_editions, reading_status, skipped }: GoodReadsImport) {
       const t = i18n.global.t
       const results = [t('import-result.imported', imported)]
+      if (other_editions?.length) results.push(t('import-result.other-editions', other_editions.length))
       if (skipped > 0) results.push(t('import-result.skipped', skipped))
       if (failed > 0) results.push(t(reading_status ? 'paste-list.unresolved' : 'import-result.failed', failed))
       const toChoose = failed > 0 && !!reading_status

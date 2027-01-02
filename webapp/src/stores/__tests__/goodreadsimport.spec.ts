@@ -91,7 +91,15 @@ describe('GoodReads import store', () => {
   })
 
   it('tells who left the window how it ended, and says nothing to who is looking at it', async () => {
-    const ended = { ...progress(40), imported: 37, skipped: 1, failed: 2, failed_titles: ['Verity', 'Emma'], reading_status: 'read' as const }
+    const ended = {
+      ...progress(40),
+      imported: 37,
+      skipped: 1,
+      failed: 2,
+      failed_titles: ['Verity', 'Emma'],
+      other_editions: ['O Pequeno Príncipe'],
+      reading_status: 'read' as const
+    }
     mockAxios.get.mockResolvedValue({ data: { import: ended } })
     mockAxios.post.mockResolvedValue({})
     const store = useGoodReadsImportStore()
@@ -103,7 +111,10 @@ describe('GoodReads import store', () => {
       actions: { handler: () => void }[]
       onDismiss: () => void
     }
-    expect(notice).toMatchObject({ caption: 'import-result.imported · import-result.skipped · paste-list.unresolved', timeout: 0 })
+    expect(notice).toMatchObject({
+      caption: 'import-result.imported · import-result.other-editions · import-result.skipped · paste-list.unresolved',
+      timeout: 0
+    })
     notice.actions[0]!.handler()
     expect(push).toHaveBeenCalledWith('/add')
     notice.onDismiss()

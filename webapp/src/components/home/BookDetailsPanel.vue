@@ -145,26 +145,7 @@
       <q-tab-panels v-model="tab" animated class="col scroll">
         <!-- ABOUT -->
         <q-tab-panel name="about">
-          <div v-if="book?.formatted_description || book?.description" class="text-body2 text-grey-8">
-            <FormattedDescription
-              v-if="book.formatted_description"
-              :formatted-description="book.formatted_description"
-              :show-full-description="showFullDescription"
-            />
-            <span v-else-if="!showFullDescription && (book.description?.length || 0) > 350">{{ book.description?.substring(0, 350) }}...</span>
-            <span v-else>{{ book.description }}</span>
-            <q-btn
-              v-if="hasLongDescription"
-              class="q-ml-xs"
-              color="primary"
-              dense
-              flat
-              :label="showFullDescription ? $t('see-less') : $t('see-more')"
-              no-caps
-              size="sm"
-              @click="showFullDescription = !showFullDescription"
-            />
-          </div>
+          <FormattedDescription v-if="book?.description" :description="book.description" />
 
           <div v-if="hasInformation" class="info-grid q-mt-md">
             <div v-if="book?.page_count">
@@ -309,7 +290,6 @@ const form = reactive({
   read_at: '',
   reading_status: 'read' as ReadingStatus
 })
-const showFullDescription = ref(false)
 const tab = ref('about')
 
 const amazonLabel = computed(() => {
@@ -331,21 +311,6 @@ const displayLanguage = computed(() => {
 })
 
 const hasInformation = computed(() => !!(props.book?.isbn || props.book?.page_count || props.book?.publisher || displayLanguage.value))
-
-const hasLongDescription = computed(() => {
-  const book = props.book
-  if (!book) return false
-  if (book.formatted_description) {
-    return (
-      book.formatted_description.reduce((total, block) => {
-        if (block.type === 'paragraph' && block.text) return total + block.text.length
-        if (block.type === 'list' && block.items) return total + block.items.join(' ').length
-        return total
-      }, 0) > 350
-    )
-  }
-  return (book.description?.length || 0) > 350
-})
 
 const formatOptions = computed(() => [
   ...(['paperback', 'hardcover', 'pocket', 'ebook', 'audiobook'] as const).map((value) => ({ label: t(`editions.${value}`), value })),
@@ -383,7 +348,6 @@ watch(
 watch(showPanel, (value) => {
   if (!value) {
     flushReadAt()
-    showFullDescription.value = false
     tab.value = 'about'
   }
 })

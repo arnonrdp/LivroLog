@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  *     @OA\Property(property="skipped", type="integer", example=6, description="Already on the shelf"),
  *     @OA\Property(property="failed", type="integer", example=4),
  *     @OA\Property(property="failed_titles", type="array", nullable=true, @OA\Items(type="string"), description="Titles that were not imported, or lines of a pasted list left for the reader to choose the book"),
+ *     @OA\Property(property="other_editions", type="array", nullable=true, @OA\Items(type="string"), description="Titles that were imported although another edition of the work was on the shelf"),
  *     @OA\Property(property="waiting", type="integer", example=2, description="Books to look for again, because a book API did not answer"),
  *     @OA\Property(property="paused", type="boolean", example=false, description="Whether the waiting books depend on tomorrow's queries to Google Books. Another import may be started meanwhile"),
  *     @OA\Property(property="reading_status", type="string", nullable=true, example="read", description="Chosen for a pasted list; null for a file"),
@@ -46,10 +47,11 @@ class GoodReadsImport extends Model
         'rows' => 'array',
         'postponed' => 'array',
         'failed_titles' => 'array',
+        'other_editions' => 'array',
         'resumes_at' => 'datetime',
     ];
 
-    protected $visible = ['id', 'total', 'processed', 'imported', 'skipped', 'failed', 'failed_titles', 'waiting', 'paused', 'active', 'reading_status'];
+    protected $visible = ['id', 'total', 'processed', 'imported', 'skipped', 'failed', 'failed_titles', 'other_editions', 'waiting', 'paused', 'active', 'reading_status'];
 
     protected $appends = ['active', 'waiting', 'paused'];
 

@@ -764,6 +764,7 @@ class BookController extends Controller
             return [
                 'id' => $review->id,
                 'user_id' => $review->user_id,
+                'book_id' => $review->book_id, // May be another edition of the work
                 'rating' => $review->rating,
                 'content' => $review->content,
                 'helpful_count' => $review->helpful_count ?? 0,

@@ -96,6 +96,17 @@
                     <q-item-label>{{ $t('import-result.imported', current.imported) }}</q-item-label>
                   </q-item-section>
                 </q-item>
+                <q-item v-if="current.other_editions?.length">
+                  <q-item-section avatar>
+                    <q-icon color="warning" name="library_books" />
+                  </q-item-section>
+                  <q-item-section>
+                    <q-item-label>{{ $t('import-result.other-editions', current.other_editions.length) }}</q-item-label>
+                    <ul class="failed-titles q-mb-none q-mt-xs q-pl-md text-caption text-left">
+                      <li v-for="(title, index) in current.other_editions" :key="index">{{ title }}</li>
+                    </ul>
+                  </q-item-section>
+                </q-item>
                 <q-item v-if="current.skipped > 0">
                   <q-item-section avatar>
                     <q-icon color="warning" name="info" />

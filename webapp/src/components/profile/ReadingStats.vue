@@ -43,8 +43,8 @@
         </q-card>
       </div>
 
-      <!-- Horizontal Bar Chart: Top Categories -->
-      <div class="col-12">
+      <!-- Horizontal Bar Chart: Top Categories, which books without a category leave empty -->
+      <div v-if="stats?.by_category.length" class="col-12">
         <q-card bordered flat>
           <q-card-section>
             <div class="text-subtitle2 text-grey-7 q-mb-sm">{{ $t('top-categories') }}</div>

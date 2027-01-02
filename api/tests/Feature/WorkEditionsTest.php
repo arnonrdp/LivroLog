@@ -189,6 +189,18 @@ class WorkEditionsTest extends TestCase
         }
     }
 
+    public function test_the_readers_own_review_comes_first_and_says_which_book_it_is_of(): void
+    {
+        $mine = fn (string $date, $book) => Review::factory()->create(['user_id' => $this->user->id, 'book_id' => $book->id, 'visibility_level' => 'public', 'created_at' => $date]);
+        $mine('2026-01-01', $this->paper);
+        $mine('2026-02-01', $this->hard);
+        Review::factory()->create(['book_id' => $this->hard->id, 'visibility_level' => 'public', 'created_at' => '2026-03-01']);
+
+        $reviews = $this->getJson("/books/{$this->paper->id}?with[]=reviews")->assertOk()->json('reviews');
+        $this->assertSame([[$this->user->id, $this->paper->id], $this->hard->id], [[$reviews[0]['user_id'], $reviews[0]['book_id']], $reviews[1]['book_id']]);
+        $this->assertCount(2, $reviews);
+    }
+
     public function test_who_reviewed_an_edition_does_not_review_another(): void
     {
         $review = Review::factory()->create(['user_id' => $this->user->id, 'book_id' => $this->paper->id]);

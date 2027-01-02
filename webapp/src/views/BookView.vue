@@ -134,17 +134,7 @@
       <!-- Description Section -->
       <section v-if="book.description" class="section description-section">
         <h2>{{ $t('book.description') }}</h2>
-        <div :class="['description-content', { expanded: descriptionExpanded }]" v-html="sanitizedDescription"></div>
-        <q-btn
-          v-if="book.description && book.description.length > 300"
-          class="q-mt-sm"
-          color="primary"
-          dense
-          flat
-          :label="descriptionExpanded ? $t('book.see-less') : $t('book.see-more')"
-          no-caps
-          @click="descriptionExpanded = !descriptionExpanded"
-        />
+        <FormattedDescription :description="book.description" />
       </section>
 
       <!-- Details Section -->
@@ -250,7 +240,6 @@ import type { Book, ReadingStatus, Review } from '@/models'
 import { useAuthStore, useUserBookStore, useUserStore } from '@/stores'
 import api from '@/utils/axios'
 import { describeEdition } from '@/utils/edition'
-import DOMPurify from 'dompurify'
 import { useMeta } from 'quasar'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -279,17 +268,9 @@ const reviews = ref<Review[]>([])
 const isLoading = ref(true)
 const isLoadingReviews = ref(false)
 const error = ref(false)
-const descriptionExpanded = ref(false)
 const imageError = ref(false)
 const isReplacing = ref(false)
 const showPicker = ref(false)
-
-const sanitizedDescription = computed(() => {
-  if (!book.value?.description) return ''
-  // Convert newlines to <br> tags for proper HTML rendering
-  const withLineBreaks = book.value.description.replace(/\n/g, '<br>')
-  return DOMPurify.sanitize(withLineBreaks)
-})
 
 const baseUrl = import.meta.env.VITE_FRONTEND_URL || 'https://livrolog.com'
 
@@ -720,41 +701,6 @@ function handleImageError() {
     font-size: 1.25rem
     font-weight: 600
     margin: 0 0 1rem
-
-.description-content
-  color: #4a4a68
-  line-height: 1.7
-  max-height: 150px
-  overflow: hidden
-  position: relative
-
-  &.expanded
-    max-height: none
-
-  &:not(.expanded)::after
-    background: linear-gradient(transparent, white)
-    bottom: 0
-    content: ''
-    height: 50px
-    left: 0
-    position: absolute
-    right: 0
-
-  :deep(p)
-    margin: 0 0 0.75rem
-    &:last-child
-      margin-bottom: 0
-
-  :deep(ul), :deep(ol)
-    margin: 0 0 0.75rem
-    padding-left: 1.5rem
-
-  :deep(li)
-    margin-bottom: 0.25rem
-
-  :deep(br)
-    display: block
-    margin-top: 0.5rem
 
 .details-grid
   display: grid

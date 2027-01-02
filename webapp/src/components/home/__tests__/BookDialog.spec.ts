@@ -19,7 +19,7 @@ vi.mock('quasar', async (original) => ({
 import BookDialog from '../BookDialog.vue'
 
 const review = { id: 'R-1', user_id: 'U-1', book_id: 'B-1', rating: 3, content: '', visibility_level: 'public', created_at: '2027-01-01' } as Review
-const withSynopsis = { id: 'B-9', title: 'O outro', formatted_description: [{ type: 'paragraph', text: 'Sinopse do outro' }] } as unknown as Book
+const withSynopsis = { id: 'B-9', title: 'O outro', publisher: 'Editora do outro' } as Book
 
 let wrapper: VueWrapper
 async function open(reviews: Review[]) {
@@ -56,7 +56,7 @@ describe('BookDialog', () => {
     await open([])
 
     expect(useUserBookStore().book).toMatchObject({ id: 'B-1', description: 'Sinopse de Duna' })
-    expect(useUserBookStore().book).not.toHaveProperty('formatted_description')
+    expect(useUserBookStore().book).not.toHaveProperty('publisher')
   })
 
   it('saves a rating alone, and asks for it when there is none', async () => {

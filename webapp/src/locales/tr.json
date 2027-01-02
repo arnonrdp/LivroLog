@@ -289,6 +289,7 @@
   "import-result": {
     "failed": "{count} kitap içe aktarılamadı | {count} kitap içe aktarılamadı",
     "imported": "{count} kitap içe aktarıldı | {count} kitap içe aktarıldı",
+    "other-editions": "{count} kitap eklendi, ama rafında başka bir baskısı zaten vardı | {count} kitap eklendi, ama rafında başka baskıları zaten vardı",
     "skipped": "{count} kitap zaten rafındaydı | {count} kitap zaten rafındaydı"
   },
   "import-step-1-desc": "GoodReads 'İçe ve dışa aktarma' sayfasını yeni bir sekmede açmak için aşağıdaki düğmeyi tıklayın",
@@ -500,8 +501,6 @@
   "search-for-people": "Kişi ara",
   "search-on-amazon": "Amazon'da ara",
   "searching-amazon-link": "Amazon bağlantısını arıyor ...",
-  "see-less": "Daha az görmek",
-  "see-more": "Daha Fazla Gör",
   "select-csv-file": "CSV dosyasını seçin",
   "send-follow-request": "Takip isteği gönder",
   "set-password": "Şifre Ayarla",

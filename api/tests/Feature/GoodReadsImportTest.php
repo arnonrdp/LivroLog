@@ -488,6 +488,18 @@ class GoodReadsImportTest extends TestCase
         $this->assertNotContains($this->user->books()->sole()->id, [$sequel->id, $comic->id, $book->id]);
     }
 
+    public function test_says_which_books_came_in_beside_another_edition(): void
+    {
+        $pocket = Book::factory()->create(['title' => 'Dom Casmurro', 'authors' => 'Machado de Assis', 'isbn' => '9788594318602', 'work_id' => $this->book->work_id]);
+        $this->user->books()->attach($this->book->id, ['added_at' => now()]);
+
+        $this->import($this->row(['ISBN' => '', 'ISBN13' => '9788594318602']), $this->row());
+
+        $this->assertTrue($this->user->books()->where('books.id', $pocket->id)->exists());
+        $this->getJson('/user/goodreads-imports/latest')
+            ->assertJson(['import' => ['imported' => 1, 'skipped' => 1, 'failed' => 0, 'other_editions' => ['Dom Casmurro']]]);
+    }
+
     public function test_another_edition_on_the_shelf_is_not_added_twice(): void
     {
         $old = Book::factory()->create(['title' => 'Duna', 'authors' => 'Frank Herbert', 'isbn' => '9780441172719', 'language' => 'en']);

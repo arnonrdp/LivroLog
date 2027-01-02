@@ -123,6 +123,11 @@ class ImportGoodReadsBooks implements ShouldQueue
             $this->import->failed_titles = [...$this->import->failed_titles ?? [], $title !== '' ? $title : '#'.($index + 2)];
         }
 
+        if ($result === GoodReadsImportService::ANOTHER_EDITION) {
+            $this->import->other_editions = [...$this->import->other_editions ?? [], trim($this->import->rows[$index]['Title'])];
+            $result = GoodReadsImportService::IMPORTED;
+        }
+
         $this->import->postponed = $postponed ?: null;
         $this->import->processed++;
         $this->import->{$result}++;

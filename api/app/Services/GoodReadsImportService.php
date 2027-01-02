@@ -17,6 +17,9 @@ class GoodReadsImportService
 {
     public const IMPORTED = 'imported';
 
+    // Imported too, but another edition of the work was on the shelf
+    public const ANOTHER_EDITION = 'another_edition';
+
     public const SKIPPED = 'skipped';
 
     public const FAILED = 'failed';
@@ -56,6 +59,7 @@ class GoodReadsImportService
             }
 
             $alreadyOnShelf = $user->books()->where('books.id', $book->id)->exists();
+            $hasAnotherEdition = ! $alreadyOnShelf && $book->work_id && $user->books()->where('work_id', $book->work_id)->exists();
 
             if (! $alreadyOnShelf) {
                 if (! $book->wasRecentlyCreated) {
@@ -73,7 +77,11 @@ class GoodReadsImportService
 
             $this->importReview($user, $book, $row);
 
-            return $alreadyOnShelf ? self::SKIPPED : self::IMPORTED;
+            return match (true) {
+                $alreadyOnShelf => self::SKIPPED,
+                $hasAnotherEdition => self::ANOTHER_EDITION,
+                default => self::IMPORTED,
+            };
         } catch (GoogleBooksDailyLimitException) {
             return self::OUT_OF_QUOTA;
         } catch (\Exception $e) {

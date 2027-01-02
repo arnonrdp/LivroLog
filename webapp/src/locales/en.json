@@ -288,6 +288,7 @@
   "import-result": {
     "failed": "{count} could not be imported | {count} could not be imported",
     "imported": "{count} book imported | {count} books imported",
+    "other-editions": "{count} came in, but you already had another edition on your shelf | {count} came in, but you already had another edition on your shelf",
     "skipped": "{count} was already on your shelf | {count} were already on your shelf"
   },
   "import-step-1-desc": "Click the button below to open GoodReads 'Import and export' page in a new tab",
@@ -523,8 +524,6 @@
   "search-for-people": "Search for people",
   "search-on-amazon": "Search on Amazon",
   "searching-amazon-link": "Searching Amazon link...",
-  "see-less": "See Less",
-  "see-more": "See More",
   "select-csv-file": "Select CSV file",
   "send-follow-request": "Send follow request",
   "set-password": "Set Password",

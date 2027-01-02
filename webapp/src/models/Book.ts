@@ -5,18 +5,6 @@ export type ReadingStatus = 'want_to_read' | 'reading' | 'read' | 'abandoned' | 
 export type BookFormat = 'paperback' | 'hardcover' | 'pocket' | 'ebook' | 'audiobook'
 export type AsinStatus = 'pending' | 'processing' | 'completed' | 'failed'
 
-export interface TextSegment {
-  text: string
-  style: string[]
-}
-
-export interface DescriptionBlock {
-  type: 'paragraph' | 'list'
-  content?: TextSegment[]
-  text?: string // Legacy support
-  items?: TextSegment[][] | string[] // Legacy support
-}
-
 export interface AmazonLink {
   region: string
   label: string
@@ -39,7 +27,6 @@ export interface Book {
   categories?: string | string[]
   created_at?: string
   description?: string
-  formatted_description?: DescriptionBlock[]
   edition?: string
   editions_count?: number // covers to choose from
   format?: BookFormat | null

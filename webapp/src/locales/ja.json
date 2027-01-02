@@ -155,7 +155,7 @@
     "publisher": "出版社",
     "reviews": "レビュー",
     "reviews-count": "{count} 件のレビュー | \n{count} 件のレビュー",
-    "see-less": "もっと見る",
+    "see-less": "閉じる",
     "see-more": "もっと見る",
     "today": "今日",
     "unknown-author": "作者不明",
@@ -289,6 +289,7 @@
   "import-result": {
     "failed": "{count}冊はインポートできませんでした | {count}冊はインポートできませんでした",
     "imported": "{count}冊をインポートしました | {count}冊をインポートしました",
+    "other-editions": "{count}冊は別の版がすでに本棚にあります | {count}冊は別の版がすでに本棚にあります",
     "skipped": "{count}冊はすでに本棚にあります | {count}冊はすでに本棚にあります"
   },
   "import-step-1-desc": "下のボタンをクリックして、GoodReads の「インポートとエクスポート」ページを新しいタブで開きます",
@@ -500,8 +501,6 @@
   "search-for-people": "人を探す",
   "search-on-amazon": "Amazonで検索",
   "searching-amazon-link": "Amazonリンクの検索...",
-  "see-less": "少ない参照",
-  "see-more": "もっと参照してください",
   "select-csv-file": "CSVファイルを選択",
   "send-follow-request": "フォローリクエストを送信",
   "set-password": "パスワードを設定します",
