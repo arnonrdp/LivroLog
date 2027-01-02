@@ -342,7 +342,9 @@
     "step3-title": "Connect",
     "trust-fast": "Quick and easy",
     "trust-free": "100% Free",
-    "trust-private": "Your data is safe"
+    "trust-private": "Your data is safe",
+    "moment": "Books of the moment",
+    "moment-all": "See all"
   },
   "language": "Language",
   "language-de": "German",

@@ -124,7 +124,7 @@
               rounded
               target="_blank"
               unelevated
-              @click="trackAffiliateClick(book?.id, primaryAmazonStore.region)"
+              @click="trackAffiliateClick(book?.id, primaryAmazonStore.region, 'book_page')"
             />
           </div>
           <p v-if="primaryAmazonStore" class="affiliate-disclosure">{{ $t('affiliate-disclosure') }}</p>

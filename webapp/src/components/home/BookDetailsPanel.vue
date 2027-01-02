@@ -68,7 +68,7 @@
                   round
                   target="_blank"
                   type="a"
-                  @click="trackAffiliateClick(book?.id, amazonRegion ?? '')"
+                  @click="trackAffiliateClick(book?.id, amazonRegion ?? '', 'shelf')"
                 >
                   <q-tooltip>{{ $t(amazonLabel) }}</q-tooltip>
                 </q-btn>
@@ -88,7 +88,7 @@
                   text-color="dark"
                   type="a"
                   unelevated
-                  @click="trackAffiliateClick(book?.id, amazonRegion ?? '')"
+                  @click="trackAffiliateClick(book?.id, amazonRegion ?? '', 'shelf')"
                 />
                 <q-btn
                   v-if="amazonLink"

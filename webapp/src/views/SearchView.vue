@@ -59,6 +59,9 @@
       <q-icon color="grey-4" name="auto_stories" size="5rem" />
       <h3>{{ $t('search.initial-title') }}</h3>
       <p>{{ $t('search.initial-hint') }}</p>
+      <p v-if="bookStore.momentSections.length" class="q-mt-md">
+        <router-link class="text-primary" to="/livros-do-momento">{{ $t('landing.moment') }}</router-link>
+      </p>
     </div>
 
     <BookResults v-else :books="books" @select="navigateToBook" />
@@ -194,6 +197,9 @@ watch(
 )
 
 onMounted(() => {
+  // Only for the link to the page, which has nothing between one list and the next
+  bookStore.getBooksMoment().catch(() => undefined)
+
   // If there's a query param, search immediately
   if (route.query.q && typeof route.query.q === 'string') {
     searchQuery.value = route.query.q

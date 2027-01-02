@@ -167,3 +167,5 @@ jobs:
           curl -fsS -o /dev/null --retry 5 --retry-delay 5 --retry-all-errors https://livrolog.com/
           # Crawler routing (nginx -> Laravel): only the server render carries noindex, the SPA shell says index
           curl -fsS -A 'facebookexternalhit/1.1' https://livrolog.com/ | grep -q 'noindex, follow'
+          # Only the real catalogue knows whether a book of the list has an ASIN and a cover
+          ssh "$SSH_TARGET" "docker exec -u www-data livrolog-app php artisan books:moment" | sed 's/^Fora/::warning::Fora/'

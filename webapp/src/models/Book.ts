@@ -12,6 +12,12 @@ export interface AmazonLink {
   domain: string
 }
 
+/** A section of /livros-do-momento */
+export interface MomentSection {
+  title: string
+  books: (Book & { reason: string })[]
+}
+
 export interface Book {
   addedIn?: Date | string | number
   amazon_asin?: string

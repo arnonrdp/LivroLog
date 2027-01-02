@@ -46,7 +46,7 @@ class User extends Authenticatable implements MustVerifyEmail
     /**
      * Frontend pages and API paths that /{username} would otherwise shadow (vue-router ignores case)
      */
-    private const RESERVED_USERNAMES = '/^(admin|api|www|root|support|help|about|contact|terms|privacy|settings|profile|user|users|book|books|skoob)$/i';
+    private const RESERVED_USERNAMES = '/^(admin|api|www|root|support|help|about|contact|terms|privacy|settings|profile|user|users|book|books|skoob|livros-do-momento)$/i';
 
     public static function isReservedUsername(string $username): bool
     {

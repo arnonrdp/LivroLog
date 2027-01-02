@@ -1,5 +1,5 @@
 import { i18n } from '@/locales'
-import type { Book } from '@/models'
+import type { Book, MomentSection } from '@/models'
 import api from '@/utils/axios'
 import { defineStore } from 'pinia'
 import { Notify } from 'quasar'
@@ -8,13 +8,15 @@ export const useBookStore = defineStore('book', {
   state: () => ({
     _book: null as Book | null,
     _books: [] as Book[],
-    _isLoading: false
+    _isLoading: false,
+    _momentSections: [] as MomentSection[]
   }),
 
   getters: {
     book: (state) => state._book,
     books: (state) => state._books,
-    isLoading: (state) => state._isLoading
+    isLoading: (state) => state._isLoading,
+    momentSections: (state) => state._momentSections
   },
 
   actions: {
@@ -40,6 +42,14 @@ export const useBookStore = defineStore('book', {
           return books
         })
         .catch((error) => Notify.create({ message: error.response.data.message, type: 'negative' }))
+        .finally(() => (this._isLoading = false))
+    },
+
+    async getBooksMoment() {
+      this._isLoading = true
+      return await api
+        .get('/books/moment')
+        .then((response) => (this._momentSections = response.data.data))
         .finally(() => (this._isLoading = false))
     },
 

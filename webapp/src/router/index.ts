@@ -83,6 +83,11 @@ const routes: Array<RouteRecordRaw> = [
     name: 'skoob',
     component: () => import('@/views/SkoobView.vue')
   },
+  {
+    path: '/livros-do-momento',
+    name: 'moment',
+    component: () => import('@/views/MomentView.vue')
+  },
 
   // Public user profiles (must be after specific routes to avoid conflicts)
   {

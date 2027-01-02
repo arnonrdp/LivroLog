@@ -269,7 +269,9 @@ declare global {
  * Without this the Associates dashboard is the only signal we have, and it only counts clicks
  * that reached Amazon carrying a tag we own — so a click on an untagged store is
  * indistinguishable from no click at all.
+ *
+ * @param origin The page of the button. Not "source", which GA4 takes for the traffic source of the session
  */
-export function trackAffiliateClick(bookId: string | undefined, region: string): void {
-  window.gtag?.('event', 'affiliate_click', { book_id: bookId ?? 'unknown', region })
+export function trackAffiliateClick(bookId: string | undefined, region: string, origin: 'book_page' | 'livros_do_momento' | 'shelf'): void {
+  window.gtag?.('event', 'affiliate_click', { book_id: bookId ?? 'unknown', region, origin })
 }

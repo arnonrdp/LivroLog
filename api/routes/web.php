@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Book;
+use App\Services\MomentBooks;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -126,6 +127,13 @@ Route::get('/sitemap-{page}.xml', function (int $page) use ($sitemapPageSize) {
         $urls = $page === 1
             ? ['<url><loc>'.htmlspecialchars($frontend).'</loc></url>', '<url><loc>'.htmlspecialchars($frontend).'/skoob</loc></url>']
             : [];
+
+        $moment = $page === 1 ? app(MomentBooks::class)->sections()->flatMap(fn (array $section) => $section['books']->pluck('id')) : collect();
+        if ($moment->isNotEmpty()) {
+            $urls[] = '<url><loc>'.htmlspecialchars($frontend).'/livros-do-momento</loc></url>';
+            // Nobody may have them on a shelf yet, and then the catalogue does not list them
+            $books = $books->concat(Book::whereKey($moment)->whereNotIn('id', Book::inUse()->select('id'))->get(['id', 'updated_at']));
+        }
 
         foreach ($books as $book) {
             $loc = htmlspecialchars($frontend.'/books/'.rawurlencode($book->id));

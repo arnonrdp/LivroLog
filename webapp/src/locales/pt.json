@@ -342,7 +342,9 @@
     "step3-title": "Conecte-se",
     "trust-fast": "Rápido e fácil",
     "trust-free": "100% Gratuito",
-    "trust-private": "Seus dados seguros"
+    "trust-private": "Seus dados seguros",
+    "moment": "Livros do momento",
+    "moment-all": "Ver todos"
   },
   "language": "Idioma",
   "language-de": "Alemão",
@@ -564,6 +566,12 @@
     "title": "Traga sua estante do Skoob",
     "what-comes": "Pela lista colada, os livros e a situação que você escolher. Pelo arquivo da extensão, os livros, a situação de leitura, as datas, as notas e as resenhas que estiverem no arquivo. As notas e as resenhas entram como públicas, e nada do que já está na sua estante é alterado.",
     "what-comes-title": "O que vem para cá"
+  },
+  "moment": {
+    "title": "Livros do momento",
+    "intro": "Livros que viraram filme ou série, lançamentos do mês e os mais vendidos no Brasil, em edição brasileira.",
+    "meta-title": "Livros do momento: adaptações, lançamentos e mais vendidos",
+    "empty": "Estamos montando a próxima lista. Volte em breve."
   },
   "sort": "Ordenar livros por",
   "spoiler-warning": "Esta avaliação contém spoilers",

@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\UserBookController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Middleware\TrackLastVisit;
+use App\Services\MomentBooks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
@@ -63,6 +64,7 @@ Route::get('/health', [HealthController::class, 'index']);
 
 // Public book routes
 Route::get('/books', [BookController::class, 'index']);
+Route::get('/books/moment', fn (MomentBooks $moment) => ['data' => $moment->sections()]);
 Route::post('/books', [BookController::class, 'store']);
 // social.crawler is applied here only: link-preview bots hitting this URL get
 // server-rendered Open Graph HTML instead of JSON (see SocialMediaCrawlerMiddleware)

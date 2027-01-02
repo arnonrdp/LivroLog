@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Book;
 use App\Models\User;
+use App\Services\MomentBooks;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +36,10 @@ class SocialMediaCrawlerMiddleware
             // Handle homepage
             if ($path === '/') {
                 return $this->renderHomePage($request, $forceOg);
+            }
+
+            if (strtolower(trim($path, '/')) === 'livros-do-momento') {
+                return $this->renderMomentPage($forceOg);
             }
 
             $page = self::STATIC_PAGES[strtolower(trim($path, '/'))] ?? null;
@@ -151,7 +156,7 @@ class SocialMediaCrawlerMiddleware
      * Render a page that is the same for everyone. Without it, the /{username} route would
      * redirect the crawler back to the URL it is on.
      */
-    private function renderStaticPage(string $path, string $title, string $description, bool $isPt, bool $forceOg): Response
+    private function renderStaticPage(string $path, string $title, string $description, bool $isPt, bool $forceOg, ?string $bodyHtml = null): Response
     {
         $frontend = rtrim(config('app.frontend_url'), '/');
         $imageUrl = $frontend.'/screenshot-web.jpg';
@@ -173,12 +178,35 @@ class SocialMediaCrawlerMiddleware
             'twitter:title' => $title,
             'twitter:description' => $description,
             'twitter:image' => $imageUrl,
-        ], $forceOg);
+        ], $forceOg, $bodyHtml);
 
         return response($html, 200, [
             'Content-Type' => 'text/html; charset=utf-8',
             'Cache-Control' => 'public, max-age=3600',
         ]);
+    }
+
+    /**
+     * The books that are on the page today. With none there is no body, and so the page stays out of the index
+     */
+    private function renderMomentPage(bool $forceOg): Response
+    {
+        $frontend = rtrim(config('app.frontend_url'), '/');
+        $title = 'Livros do momento: adaptações, lançamentos e mais vendidos';
+        $description = 'Livros que viraram filme ou série, lançamentos do mês e os mais vendidos no Brasil, em edição brasileira.';
+
+        $sections = app(MomentBooks::class)->sections()->map(fn (array $section) => '<h2>'.e($section['title']).'</h2><ul>'
+            .$section['books']->map(fn (array $book) => '<li><a href="'.e($frontend.'/books/'.$book['id']).'">'
+                .'<img src="'.e($book['thumbnail']).'" alt="'.e('Capa de '.$book['title']).'" width="120" /> '.e($book['title']).'</a>'
+                .($book['authors'] ? ' <cite>'.e($book['authors']).'</cite>' : '')
+                .'<p>'.e($book['reason']).'</p>'
+                .'<a href="'.e($book['amazon_buy_link']).'" rel="sponsored noopener">Comprar na Amazon</a></li>')->implode('')
+            .'</ul>')->implode('');
+
+        $body = $sections === '' ? null : '<h1>Livros do momento</h1><p>'.e($description).'</p>'.$sections
+            .'<p>O LivroLog participa do Programa de Associados da Amazon e recebe comissões pelas compras qualificadas efetuadas.</p>';
+
+        return $this->renderStaticPage('/livros-do-momento', $title.' | LivroLog', $description, true, $forceOg, $body);
     }
 
     /**

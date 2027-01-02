@@ -63,6 +63,18 @@
       </div>
     </section>
 
+    <section v-if="momentBooks.length" class="moment-section">
+      <div class="moment-header">
+        <h2>{{ $t('landing.moment') }}</h2>
+        <router-link to="/livros-do-momento">{{ $t('landing.moment-all') }}</router-link>
+      </div>
+      <div class="moment-covers">
+        <router-link v-for="book in momentBooks" :key="book.id" :aria-label="book.title" :to="`/books/${book.id}`">
+          <EditionCover :book="book" />
+        </router-link>
+      </div>
+    </section>
+
     <!-- How it Works Section -->
     <section class="how-it-works-section">
       <div class="section-header">
@@ -202,6 +214,7 @@
         </div>
         <div class="footer-links">
           <router-link to="/search">{{ $t('landing.cta-explore') }}</router-link>
+          <router-link v-if="momentBooks.length" to="/livros-do-momento">{{ $t('landing.moment') }}</router-link>
         </div>
       </div>
       <div class="footer-bottom">
@@ -217,14 +230,16 @@
 </template>
 
 <script setup lang="ts">
-import { useAuthStore } from '@/stores'
+import EditionCover from '@/components/common/EditionCover.vue'
+import { useAuthStore, useBookStore } from '@/stores'
 import { useMeta } from 'quasar'
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const bookStore = useBookStore()
 const { t } = useI18n()
 
 const baseUrl = import.meta.env.VITE_FRONTEND_URL || 'https://livrolog.com'
@@ -246,6 +261,17 @@ useMeta(() => ({
 }))
 
 const searchQuery = ref('')
+
+// The first of each section, then the second of each
+const momentBooks = computed(() =>
+  bookStore.momentSections
+    .flatMap((section) => section.books.map((book, place) => ({ ...book, place })))
+    .sort((a, b) => a.place - b.place)
+    .slice(0, 6)
+)
+
+// The page does without the strip when it fails
+onMounted(() => void bookStore.getBooksMoment().catch(() => undefined))
 
 function handleSearch() {
   if (searchQuery.value.trim()) {
@@ -393,6 +419,36 @@ $gold: #C9A962
 .how-it-works-section
   background: $warm-white
   padding: 5rem 2rem
+
+.moment-section
+  margin: 0 auto
+  max-width: 1000px
+  padding: 3rem 1.5rem 1rem
+
+.moment-header
+  align-items: baseline
+  display: flex
+  gap: 1rem
+  justify-content: space-between
+  margin-bottom: 1.25rem
+  h2
+    color: $charcoal
+    font-family: 'Georgia', serif
+    font-size: clamp(1.4rem, 3vw, 1.9rem)
+    font-weight: 700
+    line-height: 1.2
+    margin: 0
+  a
+    color: $burgundy
+    font-weight: 600
+    white-space: nowrap
+
+.moment-covers
+  display: grid
+  gap: 1rem
+  grid-template-columns: repeat(6, 1fr)
+  @media (max-width: 600px)
+    grid-template-columns: repeat(3, 1fr)
 
 .section-header
   margin-bottom: 3rem
