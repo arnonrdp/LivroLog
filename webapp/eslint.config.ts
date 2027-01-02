@@ -71,7 +71,9 @@ export default tseslint.config(
           ]
         }
       ],
-      'vue/block-lang': 'off'
+      'vue/block-lang': 'off',
+      // A forgotten import passes the type check and leaves a hole in the page
+      'vue/no-undef-components': ['error', { ignorePatterns: ['^q-', '^router-'] }]
     }
   },
   {

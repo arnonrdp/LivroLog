@@ -236,6 +236,7 @@
 import { resolvePreferredRegion, trackAffiliateClick } from '@/config/amazon'
 import BookCoverPlaceholder from '@/components/common/BookCoverPlaceholder.vue'
 import EditionPicker from '@/components/common/EditionPicker.vue'
+import FormattedDescription from '@/components/common/FormattedDescription.vue'
 import type { Book, ReadingStatus, Review } from '@/models'
 import { useAuthStore, useUserBookStore, useUserStore } from '@/stores'
 import api from '@/utils/axios'
