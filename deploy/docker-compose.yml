@@ -36,12 +36,14 @@ services:
     ports:
       - 127.0.0.1:18081:9000
 
-  # schedule:run every minute; the schedule also drains the queue (bootstrap/app.php)
+  # schedule:run every minute; the schedule also drains the queue (bootstrap/app.php).
+  # Every deploy recreates this container and kills the queue worker running in it, whose lock stays in the
+  # database: nothing of the schedule runs before this start, so any lock found here is a leftover
   scheduler:
     <<: *php
     container_name: livrolog-scheduler
     user: www-data
-    command: php artisan schedule:work
+    command: [sh, -c, 'php artisan schedule:clear-cache; exec php artisan schedule:work']
 
   # WebSockets for the notification bell; nginx proxies wss://api.livrolog.com/app/ here
   reverb:
