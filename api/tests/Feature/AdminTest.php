@@ -1456,10 +1456,37 @@ class AdminTest extends TestCase
         User::whereKey($gone->id)->toBase()->update(['last_visit_on' => now()->subDays(91)->toDateString()]);
 
         Sanctum::actingAs($this->adminUser);
-        $this->getJson('/admin/stats')->assertOk()->assertExactJson(['accounts' => 5, 'accounts_with_5_books' => 2, 'active_accounts' => 1]);
+        $this->getJson('/admin/stats')->assertOk()->assertJson(['accounts' => 5, 'accounts_with_5_books' => 2, 'active_accounts' => 1]);
 
         Sanctum::actingAs($this->regularUser);
         $this->getJson('/admin/stats')->assertForbidden();
+    }
+
+    public function test_stats_count_what_readers_did_in_each_of_the_last_8_weeks(): void
+    {
+        $this->travelTo('2027-01-06 12:00:00'); // Wednesday
+        User::query()->toBase()->update(['created_at' => '2026-01-01']);
+        $reader = User::factory()->create(['created_at' => '2027-01-04 03:00:00']); // Monday, 0h in Brasília
+        User::factory()->create(['created_at' => '2027-01-04 02:59:59']); // still Sunday there
+        User::factory()->create(['created_at' => '2026-11-16 03:00:00']); // the first minute of the 8 weeks
+        User::factory()->create(['created_at' => '2026-11-16 02:59:59']);
+
+        $books = Book::factory()->count(3)->create()->modelKeys();
+        $reader->books()->attach($books, ['added_at' => '2026-12-30 12:00:00']);
+        $this->adminUser->books()->attach($books, ['added_at' => '2026-12-30 12:00:00']);
+
+        $import = ['total' => 1, 'created_at' => '2027-01-05 12:00:00'];
+        $reader->goodreadsImports()->forceCreate([...$import, 'rows' => null]);
+        $reader->goodreadsImports()->forceCreate([...$import, 'rows' => [['title' => 'x']]]); // running
+        $this->adminUser->goodreadsImports()->forceCreate([...$import, 'rows' => null]);
+
+        Sanctum::actingAs($this->adminUser);
+        $weeks = $this->getJson('/admin/stats')->assertOk()->json('weeks');
+
+        $this->assertCount(8, $weeks);
+        $this->assertSame(['week' => '2027-01-04', 'accounts' => 1, 'imports' => 1, 'books' => 0], $weeks[0]);
+        $this->assertSame(['week' => '2026-12-28', 'accounts' => 1, 'imports' => 0, 'books' => 3], $weeks[1]);
+        $this->assertSame(['week' => '2026-11-16', 'accounts' => 1, 'imports' => 0, 'books' => 0], $weeks[7]);
     }
 
     public function test_last_visit_is_written_once_a_day_and_leaves_updated_at_alone(): void

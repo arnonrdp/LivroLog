@@ -100,6 +100,7 @@ describe('Auth Store', () => {
     it('should store token and user on successful registration', async () => {
       mockAxios.post.mockResolvedValueOnce({ data: mockAuthResponse })
 
+      window.gtag = vi.fn()
       const store = useAuthStore()
       const userStore = useUserStore()
 
@@ -123,6 +124,7 @@ describe('Auth Store', () => {
       )
       expect(result).toEqual(mockAuthResponse)
       expect(userStore.me).toEqual(mockUser)
+      expect(window.gtag).toHaveBeenCalledWith('event', 'sign_up', { method: 'email' })
       expect(store._isLoading).toBe(false)
     })
 

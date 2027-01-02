@@ -81,7 +81,12 @@
     "confirm-send-password-reset": "Enviar email de redefinição de senha para {email}?",
     "send": "Enviar",
     "password-reset-sent": "Email de redefinição de senha enviado com sucesso",
-    "error-sending-reset": "Erro ao enviar email de redefinição"
+    "error-sending-reset": "Erro ao enviar email de redefinição",
+    "weeks": "Últimas 8 semanas, sem administradores",
+    "week-of": "Semana de",
+    "new-accounts": "Contas novas",
+    "finished-imports": "Importações concluídas",
+    "books-on-shelves": "Livros em estantes"
   },
   "about": "Sobre",
   "account-created": "Sua conta foi criada com sucesso!",

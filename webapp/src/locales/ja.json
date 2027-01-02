@@ -89,7 +89,12 @@
     "user-deleted": "ユーザーを削除しました",
     "user-updated": "ユーザーを更新しました",
     "username": "ユーザー名",
-    "users": "ユーザー"
+    "users": "ユーザー",
+    "weeks": "過去8週間（管理者を除く）",
+    "week-of": "週",
+    "new-accounts": "新規アカウント",
+    "finished-imports": "完了したインポート",
+    "books-on-shelves": "本棚に追加された本"
   },
   "affiliate-disclosure": "LivroLogはAmazonアソシエイトプログラムに参加しており、対象となる購入から収益を得ています。",
   "amazon-group-americas": "アメリカ大陸",

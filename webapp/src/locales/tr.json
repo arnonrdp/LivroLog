@@ -89,7 +89,12 @@
     "user-deleted": "Kullanıcı başarıyla silindi",
     "user-updated": "Kullanıcı başarıyla güncellendi",
     "username": "Kullanıcı Adı",
-    "users": "Kullanıcılar"
+    "users": "Kullanıcılar",
+    "weeks": "Son 8 hafta, yöneticiler hariç",
+    "week-of": "Hafta",
+    "new-accounts": "Yeni hesaplar",
+    "finished-imports": "Tamamlanan içe aktarmalar",
+    "books-on-shelves": "Raflara eklenen kitaplar"
   },
   "affiliate-disclosure": "LivroLog, Amazon İş Ortaklığı Programına katılmaktadır ve uygun satın alımlardan komisyon kazanmaktadır.",
   "amazon-group-americas": "Amerika",

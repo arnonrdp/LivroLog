@@ -81,7 +81,12 @@
     "confirm-send-password-reset": "Send password reset email to {email}?",
     "send": "Send",
     "password-reset-sent": "Password reset email sent successfully",
-    "error-sending-reset": "Error sending password reset email"
+    "error-sending-reset": "Error sending password reset email",
+    "weeks": "Last 8 weeks, without admins",
+    "week-of": "Week of",
+    "new-accounts": "New accounts",
+    "finished-imports": "Finished imports",
+    "books-on-shelves": "Books put on shelves"
   },
   "about": "About",
   "account-created": "Your account has been created successfully!",

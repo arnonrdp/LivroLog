@@ -6,11 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Traits\HandlesPagination;
 use App\Models\Activity;
 use App\Models\Book;
+use App\Models\GoodReadsImport;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\AmazonEnrichmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 
 class AdminController extends Controller
@@ -28,7 +32,31 @@ class AdminController extends Controller
             'accounts' => User::count(),
             'accounts_with_5_books' => $withShelf->count(),
             'active_accounts' => $withShelf->where('last_visit_on', '>=', now()->subDays(90)->toDateString())->count(),
+            'weeks' => $this->weeks(),
         ]);
+    }
+
+    /**
+     * What readers did in each of the last 8 weeks, which start on Monday in Brasília. Admins are left out
+     */
+    private function weeks(): array
+    {
+        $monday = now('America/Sao_Paulo')->startOfWeek()->toImmutable();
+        $since = $monday->subWeeks(7)->utc();
+        $readers = User::where('role', '!=', 'admin')->select('id');
+
+        $perWeek = fn (Collection $dates) => $dates->countBy(fn (string $date) => Carbon::parse($date, 'UTC')->tz('America/Sao_Paulo')->startOfWeek()->toDateString());
+
+        $accounts = $perWeek(User::whereIn('id', $readers)->where('created_at', '>=', $since)->toBase()->pluck('created_at'));
+        // By when it was sent: updated_at also changes when the reader sees the result. The rows go away at the end
+        $imports = $perWeek(GoodReadsImport::whereIn('user_id', $readers)->whereNull('rows')->where('created_at', '>=', $since)->toBase()->pluck('created_at'));
+        $books = $perWeek(DB::table('users_books')->whereIn('user_id', $readers)->where('added_at', '>=', $since)->pluck('added_at'));
+
+        return array_map(function (int $ago) use ($monday, $accounts, $imports, $books) {
+            $week = $monday->subWeeks($ago)->toDateString();
+
+            return ['week' => $week, 'accounts' => $accounts[$week] ?? 0, 'imports' => $imports[$week] ?? 0, 'books' => $books[$week] ?? 0];
+        }, range(0, 7));
     }
 
     /**
