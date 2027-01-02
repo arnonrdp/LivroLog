@@ -2,12 +2,18 @@
   <div class="book-results">
     <ul>
       <li v-for="(book, index) in books" :key="book.id || book.google_id || index" class="result" data-testid="book-result">
-        <button :aria-label="book.title" class="result-cover" type="button" @click="$emit('select', book)">
+        <button
+          :aria-label="[book.title, book.subtitle].filter(Boolean).join(': ')"
+          class="result-cover"
+          type="button"
+          @click="$emit('select', book)"
+        >
           <EditionCover :book="book" />
         </button>
 
         <div class="result-text">
           <button class="result-title" type="button" @click="$emit('select', book)">{{ book.title }}</button>
+          <div v-if="book.subtitle" class="result-subtitle">{{ book.subtitle }}</div>
           <div class="result-author">{{ book.authors || $t('unknown-author') }}</div>
           <div v-if="book.found_title" class="result-found">{{ $t('editions.also-known-as', { title: book.found_title }) }}</div>
           <button v-if="(book.editions_count || 0) > 1" class="result-covers" data-testid="see-covers" type="button" @click="openPicker(book)">
@@ -128,10 +134,18 @@ button.result-title:not(.q-btn)
   overflow-wrap: anywhere
 
 .result-author,
-.result-found
+.result-found,
+.result-subtitle
   color: #55556f
   font-size: 0.875rem
   overflow-wrap: anywhere
+
+// Shops write whole slogans as subtitles
+.result-subtitle
+  -webkit-box-orient: vertical
+  display: -webkit-box
+  -webkit-line-clamp: 2
+  overflow: hidden
 
 button.result-covers:not(.q-btn)
   color: #00695c

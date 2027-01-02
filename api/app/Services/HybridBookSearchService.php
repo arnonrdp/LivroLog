@@ -61,8 +61,10 @@ class HybridBookSearchService
         $finalBooks = array_slice($this->groupByWork($combinedBooks, $query, $includes), 0, $effectiveLimit);
 
         if (! in_array('details', $includes)) {
-            // One that only the APIs know is shown among its editions, and nobody can ask for its details later
-            $finalBooks = array_map(fn (array $book) => empty($book['id']) ? $book : Arr::except($book, BookTransformer::INTERNAL_FIELDS), $finalBooks);
+            // One that only the APIs know is shown among its editions, and nobody can ask for its details later. The subtitle
+            // stays in all: it is what tells "Dom Casmurro" from its version in comics
+            $hidden = array_diff(BookTransformer::INTERNAL_FIELDS, ['subtitle']);
+            $finalBooks = array_map(fn (array $book) => empty($book['id']) ? $book : Arr::except($book, $hidden), $finalBooks);
         }
 
         // Step 5: Enrich with Amazon purchase links

@@ -86,6 +86,20 @@ class WorkEditionsTest extends TestCase
         $this->assertSame(1, $rows[1]['editions_count']);
     }
 
+    public function test_a_row_that_has_the_title_of_another_says_what_it_is(): void
+    {
+        $this->paper->update(['subtitle' => 'Bem-vinda à família']);
+        $this->outsideBooks([
+            ['google_id' => 'g1', 'title' => 'A empregada', 'authors' => 'Freida McFadden', 'isbn' => '9786555651676', 'language' => 'pt-BR', 'categories' => ['Fiction']],
+            ['google_id' => 'g2', 'title' => 'A empregada', 'subtitle' => 'em quadrinhos', 'authors' => 'Freida McFadden', 'isbn' => '9786500000016', 'language' => 'pt-BR', 'categories' => ['Comics & Graphic Novels']],
+        ]);
+
+        $rows = $this->getJson('/books?search=a empregada')->assertOk()->json('data');
+
+        $this->assertSame(['Bem-vinda à família', 'em quadrinhos'], array_column($rows, 'subtitle'));
+        $this->assertArrayNotHasKey('publisher', $rows[0]);
+    }
+
     public function test_an_isbn_finds_its_very_edition(): void
     {
         $this->outsideBooks();

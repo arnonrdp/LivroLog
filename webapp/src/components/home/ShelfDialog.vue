@@ -47,6 +47,7 @@
       </q-card-section>
       <q-card-section>
         <q-input
+          :aria-label="$t('search.button')"
           debounce="300"
           dense
           :model-value="modelValue"

@@ -15,6 +15,7 @@
         <div class="search-box">
           <q-input
             v-model="searchQuery"
+            :aria-label="$t('landing.search-placeholder')"
             bg-color="white"
             color="amber-8"
             outlined

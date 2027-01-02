@@ -2,9 +2,11 @@
   <q-page class="search-page q-pa-md">
     <!-- Search Header -->
     <div class="search-header">
+      <!-- Without a name of its own, the field is called after all its buttons: "Clear Search Scan the barcode" -->
       <q-input
         ref="searchInput"
         v-model="searchQuery"
+        :aria-label="$t('search.placeholder')"
         autofocus
         class="search-input"
         clearable

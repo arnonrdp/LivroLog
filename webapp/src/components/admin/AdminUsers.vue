@@ -13,7 +13,16 @@
     @request="onRequest"
   >
     <template v-slot:top>
-      <q-input v-model="filter" class="q-mb-md" clearable debounce="300" dense :placeholder="$t('admin.search-users')" style="width: 300px">
+      <q-input
+        v-model="filter"
+        :aria-label="$t('admin.search-users')"
+        class="q-mb-md"
+        clearable
+        debounce="300"
+        dense
+        :placeholder="$t('admin.search-users')"
+        style="width: 300px"
+      >
         <template v-slot:prepend>
           <q-icon name="search" />
         </template>

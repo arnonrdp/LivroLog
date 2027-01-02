@@ -14,7 +14,15 @@
   >
     <template v-slot:top>
       <div class="row items-center full-width q-mb-md" style="gap: 16px">
-        <q-input v-model="filter" clearable debounce="300" dense :placeholder="$t('admin.search-books')" style="width: 300px">
+        <q-input
+          v-model="filter"
+          :aria-label="$t('admin.search-books')"
+          clearable
+          debounce="300"
+          dense
+          :placeholder="$t('admin.search-books')"
+          style="width: 300px"
+        >
           <template v-slot:prepend>
             <q-icon name="search" />
           </template>
